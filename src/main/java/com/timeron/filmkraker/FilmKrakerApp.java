@@ -75,6 +75,9 @@ public class FilmKrakerApp extends Application {
     private final Region playIcon = Icons.icon(Icons.PLAY, 16);
     private final Button playButton = new Button();
     private final ToggleButton resultPreview = new ToggleButton("Podgląd wyniku");
+    private final ToggleButton keyframesToggle = new ToggleButton("Klatki kluczowe");
+    private Path keyframesFile;
+    private double[] keyframesCache;
     private final ComboBox<Exporter.Mode> modeBox = new ComboBox<>();
     private final CheckBox deleteOriginal = new CheckBox("Usuń oryginał po udanym zapisie (do Kosza)");
     private final ProgressBar progress = new ProgressBar(0);
@@ -218,9 +221,19 @@ public class FilmKrakerApp extends Application {
         for (var b : List.of(setStart, setEnd, addCut, reset)) b.disableProperty().bind(loaded.not().or(busy));
         resultPreview.disableProperty().bind(loaded.not().or(busy));
 
+        keyframesToggle.setGraphic(Icons.icon(Icons.KEYFRAME, 13));
+        keyframesToggle.setTooltip(new Tooltip("Pokaż klatki kluczowe na osi czasu (białe kreski).\n"
+                + "W trybie Szybkim film może być przycięty tylko na klatce kluczowej –\n"
+                + "żółte pola pokazują nadmiar, który zostanie zachowany przed początkiem fragmentu."));
+        keyframesToggle.disableProperty().bind(loaded.not().or(busy));
+        keyframesToggle.selectedProperty().addListener((o, was, on) -> {
+            if (on) loadKeyframes();
+            else timeline.setKeyframes(null);
+        });
+
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox transport = new HBox(12, playButton, time, spacer, trimGroup, addCut, resultPreview, reset);
+        HBox transport = new HBox(12, playButton, time, spacer, trimGroup, addCut, resultPreview, keyframesToggle, reset);
         transport.setAlignment(Pos.CENTER_LEFT);
 
         timeline.disableProperty().bind(busy);
@@ -265,10 +278,12 @@ public class FilmKrakerApp extends Application {
 
     private VBox buildFooter() {
         modeBox.getItems().setAll(Exporter.Mode.values());
-        modeBox.getSelectionModel().select(Exporter.Mode.PRECISE);
+        modeBox.getSelectionModel().select(Exporter.Mode.FAST);
         modeBox.setTooltip(new Tooltip("Dokładny: cięcie co do klatki, wymaga ponownego kodowania (wolniej).\n"
                 + "Szybki: kopiuje strumienie bez utraty jakości, ale cięcie wypada na najbliższej klatce kluczowej."));
         modeBox.disableProperty().bind(busy);
+        modeBox.valueProperty().addListener((o, a, m) -> timeline.setShowOverhang(m == Exporter.Mode.FAST));
+        timeline.setShowOverhang(modeBox.getValue() == Exporter.Mode.FAST);
         deleteOriginal.disableProperty().bind(busy);
         Label modeCaption = new Label("Tryb zapisu");
         modeCaption.getStyleClass().add("field-caption");
@@ -329,6 +344,7 @@ public class FilmKrakerApp extends Application {
                     : "Wczytano. Przeciągnij uchwyty na krańcach osi czasu, aby przyciąć początek i koniec.";
             pendingNotice = null;
             setStatus(d > 0 ? base + note : "Nie udało się odczytać długości filmu.", d <= 0);
+            if (d > 0 && keyframesToggle.isSelected()) loadKeyframes();
         });
         preview.setOnTime(this::onPlaybackTime);
         preview.setOnMessage(m -> setStatus(m, false));
@@ -368,8 +384,57 @@ public class FilmKrakerApp extends Application {
         fileMeta.setText("");
         stage.setTitle(AppInfo.title() + " – " + path.getFileName());
         saveButton.setText("Zapisz jako " + outputFor(path).getFileName());
+        keyframesFile = null;
+        keyframesCache = null;
+        timeline.setKeyframes(null);
         setStatus("Wczytywanie…", false);
         preview.load(path);
+    }
+
+    /** Odczytuje (w tle) i pokazuje klatki kluczowe otwartego filmu. */
+    private void loadKeyframes() {
+        Path file = currentFile;
+        if (file == null || !loaded.get()) return;
+        if (file.equals(keyframesFile) && keyframesCache != null) {
+            timeline.setKeyframes(keyframesCache);
+            setStatus(keyframesSummary(keyframesCache), false);
+            return;
+        }
+        setStatus("Odczytywanie klatek kluczowych…", false);
+        Thread t = new Thread(() -> {
+            try {
+                double[] kf = Ffmpeg.keyframes(file);
+                Platform.runLater(() -> {
+                    if (!file.equals(currentFile)) return;
+                    keyframesFile = file;
+                    keyframesCache = kf;
+                    if (!keyframesToggle.isSelected()) return;
+                    timeline.setKeyframes(kf);
+                    setStatus(keyframesSummary(kf), false);
+                });
+            } catch (Exception e) {
+                Platform.runLater(() -> {
+                    if (!file.equals(currentFile)) return;
+                    keyframesToggle.setSelected(false);
+                    setStatus("Nie udało się odczytać klatek kluczowych: " + e.getMessage(), true);
+                });
+            }
+        }, "keyframes");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private String keyframesSummary(double[] kf) {
+        if (kf.length == 0) return "Nie znaleziono klatek kluczowych w tym pliku.";
+        double maxGap = 0;
+        for (int i = 1; i < kf.length; i++) maxGap = Math.max(maxGap, kf[i] - kf[i - 1]);
+        maxGap = Math.max(maxGap, model.getDuration() - kf[kf.length - 1]);
+        String text = String.format("Klatki kluczowe: %d, średnio co %.1f s (najdłuższy odstęp %.1f s).",
+                kf.length, model.getDuration() / kf.length, maxGap);
+        if (modeBox.getValue() == Exporter.Mode.FAST) {
+            text += " Żółte pola to nadmiar, który tryb Szybki zachowa przed początkiem fragmentu.";
+        }
+        return text;
     }
 
     private static boolean isVideo(File f) {

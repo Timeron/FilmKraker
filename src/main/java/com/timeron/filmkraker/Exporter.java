@@ -24,8 +24,8 @@ import java.util.stream.Stream;
 public final class Exporter {
 
     public enum Mode {
-        PRECISE("Dokładny (z rekompresją)"),
-        FAST("Szybki (bez rekompresji, cięcie na klatkach kluczowych)");
+        FAST("Szybki (bez rekompresji, cięcie na klatkach kluczowych)"),
+        PRECISE("Dokładny (z rekompresją)");
 
         private final String label;
 

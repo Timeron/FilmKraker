@@ -55,6 +55,18 @@ public final class PreviewPane extends StackPane {
     private Double pendingSeek;
     private long lastSeek;
 
+    /*
+     * "Uspokojenie" podglądu: skok wykonany w trakcie, gdy dekoder JavaFX jeszcze pracuje
+     * (wstępne dekodowanie po otwarciu pliku albo poprzedni skok przy szybkim przeciąganiu),
+     * potrafi zostawić na ekranie klatkę złą lub uszkodzoną (złożoną na złej klatce odniesienia).
+     * Dlatego chwilę po ostatnim żądaniu ponawiamy skok do tej samej pozycji - wtedy dekoder
+     * zaczyna od czystej klatki kluczowej i pokazuje poprawny obraz.
+     */
+    private static final long SETTLE_NANOS = 350_000_000L;
+    private double lastRequested;
+    private long lastRequestNanos;
+    private boolean settled = true;
+
     // stopklatki z ffmpeg: zawsze realizowane jest tylko najnowsze żądanie
     private final ExecutorService grabber = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "frame-grabber");
@@ -105,6 +117,15 @@ public final class PreviewPane extends StackPane {
                         lastSeek = now;
                     }
                 }
+                if (!settled && pendingSeek == null && player != null && !playing.get()
+                        && now - lastRequestNanos > SETTLE_NANOS) {
+                    MediaPlayer.Status st = player.getStatus();
+                    if (st == MediaPlayer.Status.READY || st == MediaPlayer.Status.PAUSED
+                            || st == MediaPlayer.Status.STOPPED) {
+                        player.seek(Duration.seconds(lastRequested));
+                        settled = true;
+                    }
+                }
             }
         }.start();
     }
@@ -146,6 +167,12 @@ public final class PreviewPane extends StackPane {
                 playbackSupported.set(true);
                 onDuration.accept(media.getDuration().toSeconds());
                 showFrame(0);
+                // dodatkowe ponowienie po pełnym rozruchu odtwarzacza (wstępne dekodowanie trwa różnie długo)
+                PauseTransition again = new PauseTransition(Duration.millis(1200));
+                again.setOnFinished(e -> {
+                    if (gen == generation && !playing.get()) showFrame(lastRequested);
+                });
+                again.play();
             });
             p.currentTimeProperty().addListener((o, a, b) -> {
                 if (gen == generation && playing.get()) onTime.accept(b.toSeconds());
@@ -210,6 +237,9 @@ public final class PreviewPane extends StackPane {
             if (grabberBusy.compareAndSet(false, true)) grabber.submit(this::grabLoop);
         } else {
             pendingSeek = t;
+            lastRequested = t;
+            lastRequestNanos = System.nanoTime();
+            settled = false;
         }
     }
 
@@ -238,6 +268,7 @@ public final class PreviewPane extends StackPane {
     public void play(double from) {
         if (player == null || frameMode) return;
         pendingSeek = null;
+        settled = true;
         player.seek(Duration.seconds(from));
         player.play();
         playing.set(true);
@@ -259,6 +290,7 @@ public final class PreviewPane extends StackPane {
         playing.set(false);
         playbackSupported.set(false);
         pendingSeek = null;
+        settled = true;
         if (player != null) {
             player.dispose();
             player = null;

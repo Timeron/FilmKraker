@@ -91,6 +91,8 @@ Od góry:
 | Zakreskowane, przyciemnione pola po bokach | początek i koniec, które zostaną ucięte |
 | Czerwone zakreskowane pole | fragment wycinany ze środka filmu |
 | Biała linia z kółkiem | aktualna pozycja (wskaźnik odtwarzania) |
+| Cienkie białe kreski z rombem ◆ | klatki kluczowe (tylko po włączeniu **Klatki kluczowe**) |
+| Żółte pole | nadmiar, który tryb **Szybki** zachowa przed początkiem fragmentu (tylko po włączeniu **Klatki kluczowe**) |
 
 **Kliknięcie** na osi czasu przenosi wskaźnik w to miejsce. **Przeciąganie** po osi pozwala
 przewijać film.
@@ -139,6 +141,24 @@ Przycisk **Resetuj** (↻) usuwa wszystkie przycięcia i wycięcia naraz.
   Widzisz wtedy dokładnie to, co trafi do pliku.
 - Kafelek **Długość wyniku** pokazuje, ile będzie trwał zapisany film.
 
+### Klatki kluczowe
+
+Przycisk **◆ Klatki kluczowe** pokazuje na osi czasu miejsca, w których tryb **Szybki** może
+naprawdę przyciąć film. W wierszu komunikatów pojawia się też informacja, ile jest klatek
+kluczowych i co ile sekund występują.
+
+W trybie **Szybkim** każdy zachowany fragment zaczyna się od najbliższej wcześniejszej klatki
+kluczowej. **Żółte pole** pokazuje, ile filmu zostanie zachowane ponad zaznaczenie:
+
+- żółte pole przed lewym uchwytem oznacza, że film zacznie się wcześniej, niż zaznaczono,
+- żółte pole na końcu wycięcia oznacza, że ta część wycinanego fragmentu zostanie jednak w filmie.
+
+Jak ciąć dokładnie w trybie Szybkim: ustaw lewy uchwyt i końce wycięć **dokładnie na białych
+kreskach**, wtedy żółte pola znikną. Jeśli cięcie musi wypaść między klatkami kluczowymi,
+wybierz tryb **Dokładny**.
+
+Koniec fragmentu (prawy uchwyt i początek wycięcia) jest w obu trybach dokładny co do klatki.
+
 ### Skróty klawiszowe
 
 | Klawisz | Działanie |
@@ -159,8 +179,8 @@ Przycisk **Resetuj** (↻) usuwa wszystkie przycięcia i wycięcia naraz.
 
    | Tryb | Dokładność cięcia | Szybkość | Jakość |
    |---|---|---|---|
-   | **Dokładny (z rekompresją)** – domyślny | co do klatki | wolniej, bo film jest kodowany od nowa | bardzo wysoka (H.264, CRF 18) |
-   | **Szybki (bez rekompresji)** | do najbliższej klatki kluczowej, więc cięcie może wypaść do kilku sekund wcześniej | bardzo szybko | bez żadnej straty |
+   | **Szybki (bez rekompresji)** – domyślny | do najbliższej klatki kluczowej, więc cięcie może wypaść do kilku sekund wcześniej | bardzo szybko | bez żadnej straty |
+   | **Dokładny (z rekompresją)** | co do klatki | wolniej, bo film jest kodowany od nowa | bardzo wysoka (H.264, CRF 18) |
 
 2. Opcjonalnie zaznacz **Usuń oryginał po udanym zapisie (do Kosza)**.
 3. Kliknij **Zapisz jako CUT_<nazwa>.mp4**.

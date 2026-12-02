@@ -57,6 +57,10 @@ public final class TimelineView extends Region {
     private static final Color CUT_HATCH_SELECTED = Color.rgb(255, 150, 168, 0.65);
     private static final Color CUT_EDGE = Color.web("#ff7a8f");
     private static final Color TEXT = Color.web("#6b7385");
+    private static final Color KEYFRAME = Color.rgb(255, 255, 255, 0.30);
+    private static final Color KEYFRAME_MARK = Color.rgb(255, 255, 255, 0.85);
+    private static final Color OVERHANG = Color.rgb(251, 191, 36, 0.38);
+    private static final Color OVERHANG_EDGE = Color.web("#fbbf24");
 
     private enum Drag { NONE, PLAYHEAD, TRIM_START, TRIM_END, CUT_START, CUT_END, CUT_MOVE }
 
@@ -68,6 +72,8 @@ public final class TimelineView extends Region {
     private DoubleConsumer onScrub = t -> {};
     private Runnable onScrubEnd = () -> {};
 
+    private double[] keyframes;
+    private boolean showOverhang;
     private Drag drag = Drag.NONE;
     private Drag hover = Drag.NONE;
     private Segment dragCut;
@@ -125,6 +131,33 @@ public final class TimelineView extends Region {
     public void setOnScrubEnd(Runnable onScrubEnd) { this.onScrubEnd = onScrubEnd; }
 
     public ObjectProperty<Segment> selectedCutProperty() { return selectedCut; }
+
+    /** Czasy klatek kluczowych do pokazania na osi (posortowane) albo null, żeby je ukryć. */
+    public void setKeyframes(double[] keyframes) {
+        this.keyframes = keyframes;
+        draw();
+    }
+
+    /** Czy pokazywać nadmiar, który tryb Szybki zachowa przed początkiem fragmentów. */
+    public void setShowOverhang(boolean showOverhang) {
+        this.showOverhang = showOverhang;
+        draw();
+    }
+
+    /** Ostatnia klatka kluczowa nie późniejsza niż t (0, jeśli brak). */
+    public static double previousKeyframe(double[] kf, double t) {
+        int lo = 0, hi = kf.length - 1, found = -1;
+        while (lo <= hi) {
+            int mid = (lo + hi) >>> 1;
+            if (kf[mid] <= t + 1e-3) {
+                found = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return found >= 0 ? kf[found] : 0;
+    }
 
     public boolean isDragging() { return drag != Drag.NONE; }
 
@@ -335,6 +368,8 @@ public final class TimelineView extends Region {
         g.setFill(OUTSIDE_DIM);
         g.fillRect(tx, ty, xs - tx, th);
         g.fillRect(xe, ty, tx + tw - xe, th);
+
+        if (keyframes != null) drawKeyframes(g, tx, ty, tw, th);
         g.restore();
 
         // obrys zaznaczonego wycięcia
@@ -369,6 +404,35 @@ public final class TimelineView extends Region {
 
         if (drag != Drag.NONE) {
             label(g, xOf(dragTime), CutModel.fmt(dragTime));
+        }
+    }
+
+    /** Kreski klatek kluczowych i (w trybie Szybkim) nadmiar przed początkiem fragmentów. */
+    private void drawKeyframes(GraphicsContext g, double tx, double ty, double tw, double th) {
+        if (showOverhang) {
+            for (Range r : model.keepRanges()) {
+                double kf = previousKeyframe(keyframes, r.start());
+                if (r.start() - kf < 0.02) continue;
+                double x0 = xOf(kf), x1 = xOf(r.start());
+                g.setFill(OVERHANG);
+                g.fillRect(x0, ty, x1 - x0, th);
+                g.setFill(OVERHANG_EDGE);
+                g.fillRect(x0, ty, 2, th);
+            }
+        }
+        // przy bardzo gęstych klatkach rysujemy co n-tą, żeby oś nie zamieniła się w jednolity pas
+        double minGapPx = 3;
+        double lastX = -1e9;
+        g.setLineWidth(1);
+        for (double t : keyframes) {
+            double x = Math.round(xOf(t)) + 0.5;
+            if (x < tx || x > tx + tw) continue;
+            if (x - lastX < minGapPx) continue;
+            lastX = x;
+            g.setStroke(KEYFRAME);
+            g.strokeLine(x, ty, x, ty + th);
+            g.setFill(KEYFRAME_MARK);
+            g.fillPolygon(new double[]{x - 3, x, x + 3, x}, new double[]{ty + th - 4, ty + th - 7, ty + th - 4, ty + th - 1}, 4);
         }
     }
 
