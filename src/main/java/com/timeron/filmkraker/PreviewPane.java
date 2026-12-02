@@ -6,7 +6,11 @@ import javafx.application.Platform;
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.SimpleBooleanProperty;
+import javafx.geometry.Pos;
 import javafx.scene.control.Label;
+import javafx.scene.layout.Region;
+import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
 import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import javafx.scene.layout.StackPane;
@@ -33,7 +37,7 @@ public final class PreviewPane extends StackPane {
 
     private final MediaView mediaView = new MediaView();
     private final ImageView imageView = new ImageView();
-    private final Label hint = new Label();
+    private final VBox hint = new VBox(10);
     private final BooleanProperty playing = new SimpleBooleanProperty(false);
     private final BooleanProperty playbackSupported = new SimpleBooleanProperty(false);
 
@@ -69,9 +73,25 @@ public final class PreviewPane extends StackPane {
         imageView.setPreserveRatio(true);
         imageView.fitWidthProperty().bind(widthProperty());
         imageView.fitHeightProperty().bind(heightProperty());
-        hint.getStyleClass().add("hint");
-        hint.setText("Przeciągnij tutaj plik MP4\nlub kliknij „Otwórz…”");
+        Region dropIcon = Icons.icon(Icons.UPLOAD, 30);
+        StackPane iconCircle = new StackPane(dropIcon);
+        iconCircle.getStyleClass().add("drop-icon");
+        Label title = new Label("Upuść tutaj plik MP4");
+        title.getStyleClass().add("drop-title");
+        Label sub = new Label("albo kliknij „Otwórz film” w prawym górnym rogu");
+        sub.getStyleClass().add("drop-sub");
+        hint.getChildren().addAll(iconCircle, title, sub);
+        hint.setAlignment(Pos.CENTER);
+        hint.getStyleClass().add("drop-zone");
+        hint.setMaxSize(Region.USE_PREF_SIZE, Region.USE_PREF_SIZE);
         getChildren().addAll(mediaView, imageView, hint);
+
+        Rectangle clip = new Rectangle();
+        clip.setArcWidth(24);
+        clip.setArcHeight(24);
+        clip.widthProperty().bind(widthProperty());
+        clip.heightProperty().bind(heightProperty());
+        setClip(clip);
 
         new AnimationTimer() {
             @Override

@@ -14,7 +14,14 @@ import javafx.scene.control.MenuItem;
 import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.Region;
+import javafx.scene.effect.DropShadow;
 import javafx.scene.paint.Color;
+import javafx.scene.paint.CycleMethod;
+import javafx.scene.paint.LinearGradient;
+import javafx.scene.paint.Paint;
+import javafx.scene.paint.Stop;
+import javafx.scene.shape.StrokeLineCap;
+import javafx.scene.shape.StrokeLineJoin;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.text.TextAlignment;
@@ -22,7 +29,7 @@ import javafx.scene.text.TextAlignment;
 import java.util.function.DoubleConsumer;
 
 /**
- * Oś czasu: żółte uchwyty przycinają film od przodu i od tyłu, czerwone pola to fragmenty
+ * Oś czasu: uchwyty na krańcach zakresu przycinają film od przodu i od tyłu, czerwone pola to fragmenty
  * wycinane ze środka (można je przesuwać i zmieniać ich krawędzie), biała linia to pozycja odtwarzania.
  */
 public final class TimelineView extends Region {
@@ -30,16 +37,26 @@ public final class TimelineView extends Region {
     private static final double PAD = 18;
     private static final double TRACK_Y = 26;
     private static final double TRACK_H = 38;
-    private static final double HANDLE_W = 11;
+    private static final double HANDLE_W = 16;
+    private static final double FRAME = 3;
+    private static final double RADIUS = 6;
     private static final double EDGE_HIT = 6;
 
-    private static final Color BG = Color.web("#18191c");
-    private static final Color TRACK = Color.web("#2b2d31");
-    private static final Color KEEP = Color.web("#2e8b57");
-    private static final Color CUT = Color.web("#c0392b");
-    private static final Color CUT_EDGE = Color.web("#ff7a6b");
-    private static final Color TRIM = Color.web("#f0b429");
-    private static final Color TEXT = Color.web("#8a8f98");
+    private static final Color BG = Color.web("#15181e");
+    private static final Color TRACK = Color.web("#1b1f28");
+    private static final Color ACCENT = Color.web("#7c6cff");
+    private static final Color ACCENT_HI = Color.web("#9b8fff");
+    private static final Paint KEEP = new LinearGradient(0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
+            new Stop(0, Color.web("#4b43c6")), new Stop(1, Color.web("#3a339e")));
+    private static final Color KEEP_SHEEN = Color.rgb(255, 255, 255, 0.14);
+    private static final Color OUTSIDE_HATCH = Color.rgb(255, 255, 255, 0.05);
+    private static final Color OUTSIDE_DIM = Color.rgb(8, 9, 12, 0.45);
+    private static final Color CUT_FILL = Color.rgb(242, 85, 107, 0.20);
+    private static final Color CUT_FILL_SELECTED = Color.rgb(242, 85, 107, 0.32);
+    private static final Color CUT_HATCH = Color.rgb(255, 122, 143, 0.45);
+    private static final Color CUT_HATCH_SELECTED = Color.rgb(255, 150, 168, 0.65);
+    private static final Color CUT_EDGE = Color.web("#ff7a8f");
+    private static final Color TEXT = Color.web("#6b7385");
 
     private enum Drag { NONE, PLAYHEAD, TRIM_START, TRIM_END, CUT_START, CUT_END, CUT_MOVE }
 
@@ -52,6 +69,7 @@ public final class TimelineView extends Region {
     private Runnable onScrubEnd = () -> {};
 
     private Drag drag = Drag.NONE;
+    private Drag hover = Drag.NONE;
     private Segment dragCut;
     private double dragGrab;
     private double dragTime;
@@ -83,8 +101,22 @@ public final class TimelineView extends Region {
         setOnMousePressed(this::pressed);
         setOnMouseDragged(this::dragged);
         setOnMouseReleased(this::released);
-        setOnMouseMoved(e -> setCursor(cursorFor(hit(e.getX(), e.getY()))));
-        setOnMouseExited(e -> setCursor(Cursor.DEFAULT));
+        setOnMouseMoved(e -> {
+            Hit h = hit(e.getX(), e.getY());
+            setCursor(cursorFor(h));
+            setHover(h.kind());
+        });
+        setOnMouseExited(e -> {
+            setCursor(Cursor.DEFAULT);
+            setHover(Drag.NONE);
+        });
+    }
+
+    private void setHover(Drag kind) {
+        if (kind != hover) {
+            hover = kind;
+            draw();
+        }
     }
 
     /** Wywoływane z czasem, który należy pokazać w podglądzie, w trakcie przeciągania. */
@@ -122,8 +154,8 @@ public final class TimelineView extends Region {
         if (inBand) {
             double xs = xOf(model.getTrimStart());
             double xe = xOf(model.getTrimEnd());
-            if (x >= xs - HANDLE_W - 2 && x <= xs + 3) return new Hit(Drag.TRIM_START, null);
-            if (x >= xe - 3 && x <= xe + HANDLE_W + 2) return new Hit(Drag.TRIM_END, null);
+            if (x >= xs - HANDLE_W - 2 && x <= xs + 2) return new Hit(Drag.TRIM_START, null);
+            if (x >= xe - 2 && x <= xe + HANDLE_W + 2) return new Hit(Drag.TRIM_END, null);
         }
         if (inTrack) {
             Segment sel = selectedCut.get();
@@ -249,59 +281,89 @@ public final class TimelineView extends Region {
         double w = getWidth(), h = getHeight();
         if (w <= 0 || h <= 0) return;
         GraphicsContext g = canvas.getGraphicsContext2D();
+        g.setEffect(null);
         g.setFill(BG);
         g.fillRect(0, 0, w, h);
-        g.setFill(TRACK);
-        g.fillRoundRect(PAD, TRACK_Y, trackW(), TRACK_H, 8, 8);
+
+        double tx = PAD, ty = TRACK_Y, tw = trackW(), th = TRACK_H;
 
         if (model.getDuration() <= 0) {
+            g.setFill(TRACK);
+            g.fillRoundRect(tx, ty, tw, th, 2 * RADIUS, 2 * RADIUS);
             g.setFill(TEXT);
             g.setFont(Font.font(12));
             g.setTextAlign(TextAlignment.CENTER);
             g.setTextBaseline(VPos.CENTER);
-            g.fillText("Brak filmu", w / 2, TRACK_Y + TRACK_H / 2);
+            g.fillText("Brak filmu", w / 2, ty + th / 2);
             return;
         }
 
+        double xs = xOf(model.getTrimStart()), xe = xOf(model.getTrimEnd());
+
+        // --- tor (wszystko przycięte do zaokrąglonego prostokąta)
+        g.save();
+        roundRectPath(g, tx, ty, tw, th, RADIUS);
+        g.clip();
+
+        g.setFill(TRACK);
+        g.fillRect(tx, ty, tw, th);
+        hatch(g, tx, xs, OUTSIDE_HATCH, 10);
+        hatch(g, xe, tx + tw, OUTSIDE_HATCH, 10);
+
         // fragmenty, które zostaną
-        g.setFill(KEEP);
         for (Range r : model.keepRanges()) {
-            g.fillRect(xOf(r.start()), TRACK_Y, xOf(r.end()) - xOf(r.start()), TRACK_H);
+            double x0 = xOf(r.start()), x1 = xOf(r.end());
+            g.setFill(KEEP);
+            g.fillRect(x0, ty, x1 - x0, th);
+            g.setFill(KEEP_SHEEN);
+            g.fillRect(x0, ty, x1 - x0, 1);
         }
 
         // wycięcia ze środka
         for (Segment c : model.getCuts()) {
             double x0 = xOf(c.getStart()), x1 = xOf(c.getEnd());
-            g.setFill(CUT.deriveColor(0, 1, 1, 0.8));
-            g.fillRect(x0, TRACK_Y, x1 - x0, TRACK_H);
-            hatch(g, x0, x1);
+            boolean sel = c == selectedCut.get();
+            g.setFill(sel ? CUT_FILL_SELECTED : CUT_FILL);
+            g.fillRect(x0, ty, x1 - x0, th);
+            hatch(g, x0, x1, sel ? CUT_HATCH_SELECTED : CUT_HATCH, 8);
             g.setFill(CUT_EDGE);
-            g.fillRect(x0 - 1.5, TRACK_Y, 3, TRACK_H);
-            g.fillRect(x1 - 1.5, TRACK_Y, 3, TRACK_H);
-            if (c == selectedCut.get()) {
-                g.setStroke(Color.WHITE);
-                g.setLineWidth(2);
-                g.strokeRect(x0, TRACK_Y + 1, x1 - x0, TRACK_H - 2);
-            }
+            g.fillRect(x0, ty, 2, th);
+            g.fillRect(x1 - 2, ty, 2, th);
         }
 
-        // przyciemnienie poza zakresem przycięcia
-        double xs = xOf(model.getTrimStart()), xe = xOf(model.getTrimEnd());
-        g.setFill(Color.rgb(0, 0, 0, 0.6));
-        g.fillRect(PAD, TRACK_Y, xs - PAD, TRACK_H);
-        g.fillRect(xe, TRACK_Y, PAD + trackW() - xe, TRACK_H);
+        // przyciemnienie poza zakresem
+        g.setFill(OUTSIDE_DIM);
+        g.fillRect(tx, ty, xs - tx, th);
+        g.fillRect(xe, ty, tx + tw - xe, th);
+        g.restore();
 
-        // uchwyty przycięcia
-        trimHandle(g, xs - HANDLE_W, true);
-        trimHandle(g, xe, false);
+        // obrys zaznaczonego wycięcia
+        Segment sel = selectedCut.get();
+        if (sel != null) {
+            double x0 = xOf(sel.getStart()), x1 = xOf(sel.getEnd());
+            g.setStroke(Color.WHITE);
+            g.setLineWidth(1.5);
+            g.strokeRoundRect(x0 + 0.75, ty + 0.75, x1 - x0 - 1.5, th - 1.5, 4, 4);
+        }
 
-        // pozycja odtwarzania
+        // --- ramka zakresu + uchwyty
+        boolean active = isTrim(drag) || isTrim(hover);
+        Color frame = active ? ACCENT_HI : ACCENT;
+        g.setFill(frame);
+        g.fillRect(xs, ty - FRAME, xe - xs, FRAME);
+        g.fillRect(xs, ty + th, xe - xs, FRAME);
+        trimHandle(g, xs, true, highlighted(Drag.TRIM_START));
+        trimHandle(g, xe, false, highlighted(Drag.TRIM_END));
+
+        // --- pozycja odtwarzania
         double xp = xOf(model.getPlayhead());
+        g.setEffect(new DropShadow(6, Color.rgb(0, 0, 0, 0.6)));
         g.setStroke(Color.WHITE);
         g.setLineWidth(2);
-        g.strokeLine(xp, TRACK_Y - 6, xp, TRACK_Y + TRACK_H + 4);
+        g.strokeLine(xp, ty - 6, xp, ty + th + 5);
         g.setFill(Color.WHITE);
-        g.fillPolygon(new double[]{xp - 6, xp + 6, xp}, new double[]{TRACK_Y - 12, TRACK_Y - 12, TRACK_Y - 4}, 3);
+        g.fillOval(xp - 5.5, ty - 15, 11, 11);
+        g.setEffect(null);
 
         ticks(g);
 
@@ -310,30 +372,67 @@ public final class TimelineView extends Region {
         }
     }
 
-    private void trimHandle(GraphicsContext g, double x, boolean left) {
-        double y = TRACK_Y - 6, hh = TRACK_H + 12;
-        g.setFill(TRIM);
-        g.fillRoundRect(x, y, HANDLE_W, hh, 5, 5);
-        // "wsporniki" jak w nawiasie [ ]
-        double armX = left ? x + HANDLE_W - 1 : x - 5;
-        g.fillRect(armX, y, 6, 3);
-        g.fillRect(armX, y + hh - 3, 6, 3);
-        g.setStroke(Color.web("#5a4300"));
-        g.setLineWidth(1);
-        double cx = x + HANDLE_W / 2;
-        for (int i = -1; i <= 1; i++) {
-            g.strokeLine(cx - 2.5, TRACK_Y + TRACK_H / 2 + i * 4, cx + 2.5, TRACK_Y + TRACK_H / 2 + i * 4);
-        }
+    private static boolean isTrim(Drag d) {
+        return d == Drag.TRIM_START || d == Drag.TRIM_END;
     }
 
-    private void hatch(GraphicsContext g, double x0, double x1) {
+    private boolean highlighted(Drag kind) {
+        return drag == kind || (drag == Drag.NONE && hover == kind);
+    }
+
+    /** Uchwyt przycięcia: zaokrąglony na zewnątrz, prosty od strony zakresu, ze strzałką w środku. */
+    private void trimHandle(GraphicsContext g, double edge, boolean left, boolean hot) {
+        double y = TRACK_Y - FRAME, hh = TRACK_H + 2 * FRAME;
+        double x = left ? edge - HANDLE_W : edge;
+        Color c = hot ? ACCENT_HI : ACCENT;
+        if (hot) g.setEffect(new DropShadow(14, ACCENT.deriveColor(0, 1, 1, 0.7)));
+        g.setFill(c);
+        g.fillRoundRect(x, y, HANDLE_W, hh, 12, 12);
+        // prosta krawędź od strony zakresu
+        // (z lekkim zachodzeniem na tor, żeby zakryć jego zaokrąglony róg)
+        g.fillRect(left ? x + HANDLE_W / 2 : x - 3, y, HANDLE_W / 2 + 3, hh);
+        g.setEffect(null);
+
+        // delikatny połysk
+        g.setFill(Color.rgb(255, 255, 255, 0.18));
+        g.fillRect(left ? x + 3 : x, y, HANDLE_W - 3, 1.2);
+
+        // strzałka ‹ / ›
+        double cx = x + HANDLE_W / 2 + (left ? 0.5 : -0.5), cy = TRACK_Y + TRACK_H / 2;
+        double d = left ? 1 : -1;
+        g.setStroke(Color.WHITE);
+        g.setLineWidth(2.2);
+        g.setLineCap(StrokeLineCap.ROUND);
+        g.setLineJoin(StrokeLineJoin.ROUND);
+        g.strokePolyline(new double[]{cx + 2 * d, cx - 2 * d, cx + 2 * d}, new double[]{cy - 5, cy, cy + 5}, 3);
+        g.setLineCap(StrokeLineCap.SQUARE);
+    }
+
+    private static void roundRectPath(GraphicsContext g, double x, double y, double w, double h, double r) {
+        g.beginPath();
+        g.moveTo(x + r, y);
+        g.lineTo(x + w - r, y);
+        g.arcTo(x + w, y, x + w, y + r, r);
+        g.lineTo(x + w, y + h - r);
+        g.arcTo(x + w, y + h, x + w - r, y + h, r);
+        g.lineTo(x + r, y + h);
+        g.arcTo(x, y + h, x, y + h - r, r);
+        g.lineTo(x, y + r);
+        g.arcTo(x, y, x + r, y, r);
+        g.closePath();
+    }
+
+    private void hatch(GraphicsContext g, double x0, double x1, Color color, double spacing) {
+        if (x1 - x0 <= 0) return;
         g.save();
         g.beginPath();
         g.rect(x0, TRACK_Y, x1 - x0, TRACK_H);
         g.clip();
-        g.setStroke(Color.rgb(0, 0, 0, 0.35));
-        g.setLineWidth(2);
-        for (double x = x0 - TRACK_H; x < x1; x += 9) {
+        g.setStroke(color);
+        g.setLineWidth(1.5);
+        // linie zakotwiczone w siatce, żeby nie "pływały" przy przeciąganiu
+        double start = Math.floor((x0 - TRACK_H) / spacing) * spacing;
+        for (double x = start; x < x1; x += spacing) {
             g.strokeLine(x, TRACK_Y + TRACK_H, x + TRACK_H, TRACK_Y);
         }
         g.restore();
@@ -373,7 +472,7 @@ public final class TimelineView extends Region {
         g.setFont(Font.font("Consolas", FontWeight.BOLD, 12));
         double tw = text.length() * 7.2 + 12;
         double lx = CutModel.clamp(x - tw / 2, 2, getWidth() - tw - 2);
-        g.setFill(Color.web("#3d8bfd"));
+        g.setFill(ACCENT);
         g.fillRoundRect(lx, 0, tw, 17, 6, 6);
         g.setFill(Color.WHITE);
         g.setTextAlign(TextAlignment.CENTER);

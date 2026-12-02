@@ -30,6 +30,7 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.stage.FileChooser;
 import javafx.stage.Stage;
@@ -60,12 +61,19 @@ public class FilmKrakerApp extends Application {
     /** Komunikat pokazywany po wczytaniu kolejnego pliku (np. wynik zapisu). */
     private String pendingNotice;
 
-    private final Label fileLabel = new Label("Brak pliku");
-    private final Label timeLabel = new Label("00:00.000 / 00:00.000");
-    private final Label summaryLabel = new Label();
+    private static final int TITLE_BAR_RGB = 0x15181E;
+
+    private final Label fileLabel = new Label("Nie wybrano pliku");
+    private final Label fileMeta = new Label();
+    private final Label timeCurrent = new Label("00:00.000");
+    private final Label timeTotal = new Label("/ 00:00.000");
+    private final Label statRange = new Label("–");
+    private final Label statCuts = new Label("0");
+    private final Label statOut = new Label("–");
     private final Label statusLabel = new Label();
-    private final FlowPane cutChips = new FlowPane(6, 6);
-    private final Button playButton = new Button("▶ Odtwórz");
+    private final FlowPane cutChips = new FlowPane(8, 8);
+    private final Region playIcon = Icons.icon(Icons.PLAY, 16);
+    private final Button playButton = new Button();
     private final ToggleButton resultPreview = new ToggleButton("Podgląd wyniku");
     private final ComboBox<Exporter.Mode> modeBox = new ComboBox<>();
     private final CheckBox deleteOriginal = new CheckBox("Usuń oryginał po udanym zapisie (do Kosza)");
@@ -84,13 +92,23 @@ public class FilmKrakerApp extends Application {
         preview = new PreviewPane();
         timeline = new TimelineView(model);
 
+        StackPane previewCard = new StackPane(preview);
+        previewCard.getStyleClass().add("preview-card");
+        VBox.setVgrow(previewCard, Priority.ALWAYS);
+        VBox center = new VBox(12, previewCard, buildEditorCard());
+        center.getStyleClass().add("workspace");
+
         BorderPane root = new BorderPane();
         root.setTop(buildTopBar());
-        root.setCenter(preview);
-        root.setBottom(buildBottom());
+        root.setCenter(center);
+        root.setBottom(buildFooter());
 
-        Scene scene = new Scene(root, 1180, 800);
-        scene.getStylesheets().add(getClass().getResource("app.css").toExternalForm());
+        var screen = javafx.stage.Screen.getPrimary().getVisualBounds();
+        Scene scene = new Scene(root,
+                Math.min(1200, screen.getWidth() - 40),
+                Math.min(860, screen.getHeight() - 60));
+        scene.setFill(javafx.scene.paint.Color.web("#0e1014"));
+        scene.getStylesheets().add(css());
         setupDragAndDrop(scene);
         scene.addEventFilter(KeyEvent.KEY_PRESSED, this::onKey);
 
@@ -105,6 +123,7 @@ public class FilmKrakerApp extends Application {
             preview.dispose();
         });
         stage.show();
+        WindowsTheme.darkTitleBar(stage, TITLE_BAR_RGB);
 
         getParameters().getRaw().stream()
                 .map(Path::of)
@@ -115,46 +134,81 @@ public class FilmKrakerApp extends Application {
 
     // ------------------------------------------------------------------ UI
 
+    private String css() {
+        return getClass().getResource("app.css").toExternalForm();
+    }
+
     private HBox buildTopBar() {
-        Button open = new Button("Otwórz…");
+        Region logo = Icons.icon(Icons.FILM, 20);
+        logo.getStyleClass().add("brand-icon");
+        Label brand = new Label("Film");
+        brand.getStyleClass().add("brand");
+        Label brand2 = new Label("Kraker");
+        brand2.getStyleClass().addAll("brand", "brand-accent");
+        HBox brandBox = new HBox(8, logo, new HBox(brand, brand2));
+        brandBox.setAlignment(Pos.CENTER_LEFT);
+
+        fileLabel.getStyleClass().add("file-name");
+        fileLabel.setTooltip(new Tooltip("Otwórz plik przyciskiem lub przeciągnij go na okno"));
+        fileMeta.getStyleClass().add("file-meta");
+        HBox filePill = new HBox(10, Icons.icon(Icons.FILM, 13), fileLabel, fileMeta);
+        filePill.setAlignment(Pos.CENTER_LEFT);
+        filePill.getStyleClass().add("file-pill");
+        filePill.setMinWidth(0);
+        fileLabel.setMinWidth(0);
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Button open = new Button("Otwórz film", Icons.icon(Icons.FOLDER, 15));
+        open.getStyleClass().add("accent-outline");
         open.setOnAction(e -> chooseFile());
         open.disableProperty().bind(busy);
-        fileLabel.getStyleClass().add("file-label");
-        HBox.setHgrow(fileLabel, Priority.ALWAYS);
-        fileLabel.setMaxWidth(Double.MAX_VALUE);
-        HBox top = new HBox(12, open, fileLabel);
+
+        HBox top = new HBox(18, brandBox, filePill, spacer, open);
         top.setAlignment(Pos.CENTER_LEFT);
-        top.getStyleClass().add("panel");
+        top.getStyleClass().add("top-bar");
         return top;
     }
 
-    private VBox buildBottom() {
-        // --- sterowanie odtwarzaniem i znacznikami
+    private VBox buildEditorCard() {
+        // --- odtwarzanie
+        playButton.setGraphic(playIcon);
+        playButton.getStyleClass().add("play-button");
+        playButton.setTooltip(new Tooltip("Odtwórz / pauza (Spacja)"));
         playButton.setOnAction(e -> togglePlay());
-        playButton.setMinWidth(110);
         playButton.disableProperty().bind(loaded.not().or(preview.playbackSupportedProperty().not()).or(busy));
-        preview.playingProperty().addListener((o, a, b) -> playButton.setText(b ? "❚❚ Pauza" : "▶ Odtwórz"));
+        preview.playingProperty().addListener((o, a, b) -> Icons.setShape(playIcon, b ? Icons.PAUSE : Icons.PLAY));
 
-        timeLabel.getStyleClass().add("time-label");
+        timeCurrent.getStyleClass().add("time-current");
+        timeTotal.getStyleClass().add("time-total");
+        HBox time = new HBox(8, timeCurrent, timeTotal);
+        time.setAlignment(Pos.BASELINE_LEFT);
 
-        Button setStart = new Button("[ Początek tutaj");
-        setStart.setTooltip(new Tooltip("Przytnij film od przodu w miejscu wskaźnika (klawisz I)"));
+        // --- narzędzia
+        Button setStart = tool("Początek", Icons.TRIM_START,
+                "Przytnij film od przodu w miejscu wskaźnika (klawisz I)");
         setStart.setOnAction(e -> setTrimStartHere());
-        Button setEnd = new Button("Koniec tutaj ]");
-        setEnd.setTooltip(new Tooltip("Przytnij film od tyłu w miejscu wskaźnika (klawisz O)"));
+        Button setEnd = tool("Koniec", Icons.TRIM_END,
+                "Przytnij film od tyłu w miejscu wskaźnika (klawisz O)");
         setEnd.setOnAction(e -> setTrimEndHere());
-        Button addCut = new Button("✂ Wytnij fragment");
-        addCut.setTooltip(new Tooltip("Dodaj fragment do wycięcia ze środka filmu, zaczynając od wskaźnika (klawisz X).\n"
-                + "Przeciągnij czerwone pole lub jego krawędzie na osi czasu. Prawy klik - usuń."));
+        setStart.getStyleClass().add("seg-left");
+        setEnd.getStyleClass().add("seg-right");
+        HBox trimGroup = new HBox(1, setStart, setEnd);
+
+        Button addCut = tool("Wytnij fragment", Icons.SCISSORS,
+                "Dodaj fragment do wycięcia ze środka filmu, zaczynając od wskaźnika (klawisz X).\n"
+                        + "Przeciągnij czerwone pole lub jego krawędzie na osi czasu. Prawy klik – usuń.");
+        addCut.getStyleClass().add("danger-soft");
         addCut.setOnAction(e -> addCut());
-        Button reset = new Button("Resetuj");
-        reset.setTooltip(new Tooltip("Usuń wszystkie przycięcia i wycięcia"));
+        Button reset = tool(null, Icons.RESET, "Resetuj – usuń wszystkie przycięcia i wycięcia");
         reset.setOnAction(e -> {
             double d = model.getDuration();
             double p = model.getPlayhead();
             model.reset(d);
             model.setPlayhead(p);
         });
+        resultPreview.setGraphic(Icons.icon(Icons.EYE, 15));
         resultPreview.setTooltip(new Tooltip("Podczas odtwarzania pomijaj fragmenty, które zostaną usunięte"));
 
         for (var b : List.of(setStart, setEnd, addCut, reset)) b.disableProperty().bind(loaded.not().or(busy));
@@ -162,28 +216,69 @@ public class FilmKrakerApp extends Application {
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox transport = new HBox(8, playButton, timeLabel, spacer, setStart, setEnd, addCut, reset, resultPreview);
+        HBox transport = new HBox(12, playButton, time, spacer, trimGroup, addCut, resultPreview, reset);
         transport.setAlignment(Pos.CENTER_LEFT);
 
         timeline.disableProperty().bind(busy);
 
-        summaryLabel.getStyleClass().add("summary");
+        // --- podsumowanie
+        HBox stats = new HBox(10,
+                stat("Zakres", statRange, false),
+                stat("Wycięcia", statCuts, false),
+                stat("Długość wyniku", statOut, true));
+        stats.setAlignment(Pos.CENTER_LEFT);
+        stats.setMinWidth(Region.USE_PREF_SIZE);
         cutChips.setAlignment(Pos.CENTER_LEFT);
-        Label hints = new Label("Spacja: odtwórz/pauza · ←/→: ±0,1 s (Shift: ±1 s, Ctrl: ±5 s) · I / O: początek / koniec · X: wytnij · Delete: usuń zaznaczone wycięcie");
+        HBox.setHgrow(cutChips, Priority.ALWAYS);
+        HBox summary = new HBox(16, stats, cutChips);
+        summary.setAlignment(Pos.CENTER_LEFT);
+
+        Label hints = new Label("Spacja  odtwórz/pauza   ·   ← →  ±0,1 s  (Shift ±1 s, Ctrl ±5 s)   ·   I / O  początek / koniec   ·   X  wytnij   ·   Delete  usuń zaznaczone wycięcie");
         hints.getStyleClass().add("hints");
 
-        // --- zapis
+        VBox card = new VBox(12, transport, timeline, summary, hints);
+        card.getStyleClass().add("card");
+        return card;
+    }
+
+    private static Button tool(String text, String svg, String tooltip) {
+        Button b = new Button(text, Icons.icon(svg, 15));
+        b.setTooltip(new Tooltip(tooltip));
+        b.setMnemonicParsing(false);
+        if (text == null) b.getStyleClass().add("icon-only");
+        return b;
+    }
+
+    private static VBox stat(String caption, Label value, boolean highlight) {
+        Label c = new Label(caption.toUpperCase(Locale.ROOT));
+        c.getStyleClass().add("stat-caption");
+        value.getStyleClass().add("stat-value");
+        VBox box = new VBox(2, c, value);
+        box.getStyleClass().add("stat");
+        if (highlight) box.getStyleClass().add("highlight");
+        return box;
+    }
+
+    private VBox buildFooter() {
         modeBox.getItems().setAll(Exporter.Mode.values());
         modeBox.getSelectionModel().select(Exporter.Mode.PRECISE);
         modeBox.setTooltip(new Tooltip("Dokładny: cięcie co do klatki, wymaga ponownego kodowania (wolniej).\n"
                 + "Szybki: kopiuje strumienie bez utraty jakości, ale cięcie wypada na najbliższej klatce kluczowej."));
         modeBox.disableProperty().bind(busy);
         deleteOriginal.disableProperty().bind(busy);
+        Label modeCaption = new Label("Tryb zapisu");
+        modeCaption.getStyleClass().add("field-caption");
 
         progress.setMaxWidth(Double.MAX_VALUE);
         progress.setVisible(false);
         HBox.setHgrow(progress, Priority.ALWAYS);
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+        spacer.visibleProperty().bind(progress.visibleProperty().not());
+        spacer.managedProperty().bind(progress.visibleProperty().not());
+        progress.managedProperty().bind(progress.visibleProperty());
 
+        saveButton.setGraphic(Icons.icon(Icons.SAVE, 16));
         saveButton.getStyleClass().add("primary");
         saveButton.setMnemonicParsing(false);
         saveButton.setOnAction(e -> save());
@@ -194,16 +289,15 @@ public class FilmKrakerApp extends Application {
         cancelButton.visibleProperty().bind(busy);
         cancelButton.managedProperty().bind(busy);
 
-        HBox exportRow = new HBox(10, new Label("Tryb:"), modeBox, deleteOriginal, progress, cancelButton, saveButton);
-        exportRow.setAlignment(Pos.CENTER_LEFT);
+        HBox row = new HBox(14, modeCaption, modeBox, deleteOriginal, spacer, progress, cancelButton, saveButton);
+        row.setAlignment(Pos.CENTER_LEFT);
 
         statusLabel.getStyleClass().add("status");
         statusLabel.setWrapText(true);
 
-        VBox bottom = new VBox(8, transport, timeline, summaryLabel, cutChips, hints, exportRow, statusLabel);
-        bottom.getStyleClass().add("panel");
-        bottom.setPadding(new Insets(10, 14, 10, 14));
-        return bottom;
+        VBox footer = new VBox(8, row, statusLabel);
+        footer.getStyleClass().add("footer");
+        return footer;
     }
 
     private void wireModel() {
@@ -228,7 +322,7 @@ public class FilmKrakerApp extends Application {
             String note = preview.playbackSupportedProperty().get() ? ""
                     : " (Tylko podgląd stopklatek – JavaFX nie odtwarza tego formatu; zapis działa normalnie.)";
             String base = pendingNotice != null ? pendingNotice
-                    : "Wczytano. Przeciągnij żółte uchwyty, aby przyciąć początek i koniec.";
+                    : "Wczytano. Przeciągnij uchwyty na krańcach osi czasu, aby przyciąć początek i koniec.";
             pendingNotice = null;
             setStatus(d > 0 ? base + note : "Nie udało się odczytać długości filmu.", d <= 0);
         });
@@ -265,7 +359,9 @@ public class FilmKrakerApp extends Application {
         currentFile = path;
         loaded.set(false);
         model.reset(0);
-        fileLabel.setText(path.toString());
+        fileLabel.setText(path.getFileName().toString());
+        fileLabel.getTooltip().setText(path.toString());
+        fileMeta.setText("");
         stage.setTitle("FilmKraker – " + path.getFileName());
         saveButton.setText("Zapisz jako " + outputFor(path).getFileName());
         setStatus("Wczytywanie…", false);
@@ -332,24 +428,27 @@ public class FilmKrakerApp extends Application {
 
     private void refreshSummary() {
         if (model.getDuration() <= 0) {
-            summaryLabel.setText("");
+            statRange.setText("–");
+            statCuts.setText("0");
+            statOut.setText("–");
             cutChips.getChildren().clear();
             return;
         }
         List<Range> keep = model.keepRanges();
         double out = keep.stream().mapToDouble(Range::length).sum();
-        summaryLabel.setText(String.format("Zakres: %s – %s    ·    Wycięć ze środka: %d    ·    Długość wyniku: %s (z %s)%s",
-                CutModel.fmt(model.getTrimStart()), CutModel.fmt(model.getTrimEnd()), model.getCuts().size(),
-                CutModel.fmt(out), CutModel.fmt(model.getDuration()),
-                keep.isEmpty() ? "    ·    ⚠ nic nie zostaje!" : ""));
+        fileMeta.setText(CutModel.fmt(model.getDuration()));
+        statRange.setText(CutModel.fmt(model.getTrimStart()) + "  –  " + CutModel.fmt(model.getTrimEnd()));
+        statCuts.setText(String.valueOf(model.getCuts().size()));
+        statOut.setText(keep.isEmpty() ? "nic nie zostaje!" : CutModel.fmt(out));
 
         cutChips.getChildren().clear();
         for (Segment s : model.getCuts()) {
-            Label text = new Label("✂ " + CutModel.fmt(s.getStart()) + " – " + CutModel.fmt(s.getEnd()));
-            Button remove = new Button("✕");
+            Label text = new Label(CutModel.fmt(s.getStart()) + " – " + CutModel.fmt(s.getEnd()),
+                    Icons.icon(Icons.SCISSORS, 12));
+            Button remove = new Button(null, Icons.icon(Icons.CLOSE, 9));
             remove.setTooltip(new Tooltip("Usuń to wycięcie"));
             remove.setOnAction(e -> model.getCuts().remove(s));
-            HBox chip = new HBox(4, text, remove);
+            HBox chip = new HBox(6, text, remove);
             chip.setAlignment(Pos.CENTER_LEFT);
             chip.getStyleClass().add("chip");
             if (s == timeline.selectedCutProperty().get()) chip.getStyleClass().add("selected");
@@ -363,7 +462,8 @@ public class FilmKrakerApp extends Application {
     }
 
     private void updateTimeLabel() {
-        timeLabel.setText(CutModel.fmt(model.getPlayhead()) + " / " + CutModel.fmt(model.getDuration()));
+        timeCurrent.setText(CutModel.fmt(model.getPlayhead()));
+        timeTotal.setText("/ " + CutModel.fmt(model.getDuration()));
     }
 
     // ------------------------------------------------------------------ odtwarzanie
@@ -456,7 +556,7 @@ public class FilmKrakerApp extends Application {
             Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
                     "Plik " + out.getFileName() + " już istnieje. Zastąpić go?", ButtonType.YES, ButtonType.NO);
             confirm.setHeaderText("Plik istnieje");
-            confirm.initOwner(stage);
+            styled(confirm);
             if (confirm.showAndWait().orElse(ButtonType.NO) != ButtonType.YES) return;
         }
         boolean removeOriginal = deleteOriginal.isSelected();
@@ -575,17 +675,35 @@ public class FilmKrakerApp extends Application {
         if (error) statusLabel.getStyleClass().add("status-error");
     }
 
+    /** Ciemny motyw dla okien dialogowych. */
+    private void styled(Alert a) {
+        a.initOwner(stage);
+        a.setTitle("FilmKraker");
+        a.getDialogPane().getStylesheets().add(css());
+        a.setOnShown(e -> Platform.runLater(() ->
+                WindowsTheme.darkTitleBar((Stage) a.getDialogPane().getScene().getWindow(), TITLE_BAR_RGB)));
+        String svg = switch (a.getAlertType()) {
+            case ERROR -> Icons.CLOSE;
+            case WARNING -> "M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z";
+            case CONFIRMATION -> "M11 18h2v-2h-2v2zm1-16C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14c-2.21 0-4 1.79-4 4h2c0-1.1.9-2 2-2s2 .9 2 2c0 2-3 1.75-3 5h2c0-2.25 3-2.5 3-5 0-2.21-1.79-4-4-4z";
+            default -> "M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z";
+        };
+        StackPane badge = new StackPane(Icons.icon(svg, 22));
+        badge.getStyleClass().addAll("dialog-badge", a.getAlertType().name().toLowerCase(Locale.ROOT));
+        a.setGraphic(badge);
+    }
+
     private void alert(Alert.AlertType type, String header, String text) {
         Alert a = new Alert(type, text, ButtonType.OK);
         a.setHeaderText(header);
-        a.initOwner(stage);
+        styled(a);
         a.showAndWait();
     }
 
     private void alertDetails(String header, String text, String details) {
         Alert a = new Alert(Alert.AlertType.ERROR, text, ButtonType.OK);
         a.setHeaderText(header);
-        a.initOwner(stage);
+        styled(a);
         TextArea area = new TextArea(details);
         area.setEditable(false);
         area.setWrapText(true);
