@@ -121,6 +121,9 @@
                 <version>0.0.8</version>
                 <configuration>
                     <mainClass>com.timeron.filmkraker.FilmKrakerApp</mainClass>
+                    <options>
+                        <option>--enable-native-access=ALL-UNNAMED</option>
+                    </options>
                 </configuration>
             </plugin>
         </plugins>
