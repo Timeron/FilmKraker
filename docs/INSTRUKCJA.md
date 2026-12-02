@@ -71,13 +71,13 @@ Obsługiwane pliki to `.mp4`, a także `.m4v` i `.mov`. Wynik zawsze jest zapisy
 
 Od góry:
 
-1. **Pasek górny:** nazwa i długość otwartego filmu oraz przycisk **Otwórz film**.
+1. **Pasek górny:** nazwa, długość i rozmiar otwartego filmu oraz przycisk **Otwórz film**.
 2. **Podgląd:** obraz filmu w miejscu wskaźnika odtwarzania.
 3. **Panel edycji:**
    - przycisk ▶ (odtwórz/pauza) i aktualny czas,
    - przyciski **Początek**, **Koniec**, **Wytnij fragment**, **Podgląd wyniku**, **Resetuj** (↻),
    - **oś czasu** z uchwytami,
-   - kafelki **Zakres**, **Wycięcia**, **Długość wyniku** oraz lista wycięć.
+   - kafelki **Zakres**, **Wycięcia**, **Długość wyniku**, **Szacowany rozmiar** oraz lista wycięć.
 4. **Pasek zapisu:** tryb zapisu, opcja usunięcia oryginału i przycisk **Zapisz jako CUT_…**.
    Pod nim jest wiersz z komunikatami.
 
@@ -140,6 +140,8 @@ Przycisk **Resetuj** (↻) usuwa wszystkie przycięcia i wycięcia naraz.
 - **Podgląd wyniku:** po włączeniu odtwarzanie pomija ucięty początek, koniec i wycięte fragmenty.
   Widzisz wtedy dokładnie to, co trafi do pliku.
 - Kafelek **Długość wyniku** pokazuje, ile będzie trwał zapisany film.
+- Kafelek **Szacowany rozmiar** pokazuje przybliżony rozmiar zapisanego pliku i jego procent względem
+  oryginału (więcej w punkcie [Szacowany rozmiar](#szacowany-rozmiar)).
 
 ### Klatki kluczowe
 
@@ -199,6 +201,24 @@ czy go zastąpić. W trakcie zapisu widać pasek postępu, a przycisk **Anuluj**
 - Przy błędzie lub anulowaniu oryginał zostaje nietknięty, a plik tymczasowy jest usuwany.
 
 Po zapisie z usunięciem oryginału program od razu otwiera nowy plik `CUT_…`.
+
+### Szacowany rozmiar
+
+Kafelek **Szacowany rozmiar**, np. `≈ 45 MB (38%)`, aktualizuje się przy każdej zmianie zaznaczenia
+i trybu zapisu. Po najechaniu myszą dymek wyjaśnia, jak został policzony.
+
+| Tryb | Jak jest liczony | Dokładność |
+|---|---|---|
+| **Szybki** | suma rzeczywistych rozmiarów danych w zachowanych fragmentach, łącznie z nadmiarem do klatek kluczowych | ok. ±2% |
+| **Dokładny** | po wybraniu trybu program koduje w tle 3 krótkie próbki filmu (kilka sekund, napis „obliczanie…”) i na ich podstawie przelicza całość | zwykle ±5%, czasem więcej |
+
+Wynik powyżej 100% jest możliwy:
+
+- w trybie **Dokładnym**, gdy oryginał był już mocno skompresowany, bo program koduje w wysokiej jakości;
+- w trybie **Szybkim** z wycięciami w środku, gdy klatki kluczowe są rzadkie. Kolejny fragment
+  zaczyna się wtedy od klatki kluczowej sprzed wycięcia, więc część materiału **powtarza się**
+  w wyniku. Widać to po włączeniu **Klatek kluczowych** jako długie żółte pole. W takiej sytuacji
+  użyj trybu **Dokładnego**.
 
 ---
 

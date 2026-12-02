@@ -35,6 +35,11 @@ public final class Exporter {
         public String toString() { return label; }
     }
 
+    /** Ustawienia kodowania trybu Dokładnego (wspólne dla zapisu i szacowania rozmiaru). */
+    private static final List<String> VIDEO_ENCODE = List.of(
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p");
+    private static final List<String> AUDIO_ENCODE = List.of("-c:a", "aac", "-b:a", "192k");
+
     private volatile boolean cancelled;
     private volatile Process current;
 
@@ -99,9 +104,12 @@ public final class Exporter {
 
         List<String> args = new ArrayList<>(List.of("-i", in.toString(),
                 "-filter_complex", f.toString(), "-map", "[outv]"));
-        if (audio) args.addAll(List.of("-map", "[outa]", "-c:a", "aac", "-b:a", "192k"));
-        args.addAll(List.of("-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p",
-                "-movflags", "+faststart", "-f", "mp4", tmp.toString()));
+        if (audio) {
+            args.addAll(List.of("-map", "[outa]"));
+            args.addAll(AUDIO_ENCODE);
+        }
+        args.addAll(VIDEO_ENCODE);
+        args.addAll(List.of("-movflags", "+faststart", "-f", "mp4", tmp.toString()));
         ffmpeg(args, expected, progress);
     }
 
@@ -191,6 +199,47 @@ public final class Exporter {
         if (mode == Mode.PRECISE && Math.abs(out.duration() - expected) > Math.max(1.0, expected * 0.05)) {
             throw new IOException(String.format("Nieoczekiwana długość pliku wynikowego: %s zamiast %s.",
                     CutModel.fmt(out.duration()), CutModel.fmt(expected)));
+        }
+    }
+
+    /**
+     * Szacuje, ile bajtów na sekundę filmu da zapis w trybie Dokładnym: koduje kilka krótkich
+     * próbek z różnych miejsc filmu z tymi samymi ustawieniami co zapis i mierzy ich rozmiar.
+     * Wynik jest przybliżony (zwykle lekko zawyżony, bo każda próbka zaczyna się od pełnej klatki).
+     */
+    public static double estimatePreciseBytesPerSecond(Path in) throws Exception {
+        Ffmpeg.MediaInfo info = Ffmpeg.probe(in);
+        double d = info.duration();
+        double sampleLen = Math.min(3.0, d);
+        double[] positions = d <= 3 * sampleLen + 1 ? new double[]{0} : new double[]{d * 0.2, d * 0.5, d * 0.8};
+        Path tmp = Files.createTempFile("filmkraker-sample", ".mp4");
+        try {
+            long bytes = 0;
+            double seconds = 0;
+            for (double pos : positions) {
+                double len = Math.min(sampleLen, d - pos);
+                if (len <= 0.1) continue;
+                List<String> cmd = new ArrayList<>(List.of(Ffmpeg.exe(), "-hide_banner", "-nostdin", "-y",
+                        "-loglevel", "error", "-ss", Ffmpeg.num(pos), "-i", in.toString(), "-t", Ffmpeg.num(len),
+                        "-map", "0:v:0"));
+                if (info.hasAudio()) {
+                    cmd.addAll(List.of("-map", "0:a:0"));
+                    cmd.addAll(AUDIO_ENCODE);
+                }
+                cmd.addAll(VIDEO_ENCODE);
+                cmd.addAll(List.of("-f", "mp4", tmp.toString()));
+                Process p = new ProcessBuilder(cmd)
+                        .redirectErrorStream(true)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+                if (p.waitFor() != 0) throw new IOException("FFmpeg nie zakodował próbki.");
+                bytes += Files.size(tmp);
+                seconds += len;
+            }
+            if (seconds <= 0) throw new IOException("Film jest za krótki, żeby oszacować rozmiar.");
+            return bytes / seconds;
+        } finally {
+            Files.deleteIfExists(tmp);
         }
     }
 

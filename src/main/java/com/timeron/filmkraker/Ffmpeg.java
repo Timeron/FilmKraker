@@ -123,47 +123,98 @@ public final class Ffmpeg {
     }
 
     /**
-     * Czasy klatek kluczowych pierwszego strumienia wideo (w sekundach od początku pliku, posortowane).
-     * Czyta tylko nagłówki pakietów, bez dekodowania obrazu, więc działa szybko także dla długich filmów.
+     * Indeks pakietów pliku: klatki kluczowe pierwszego strumienia wideo oraz skumulowany rozmiar
+     * danych obrazu i dźwięku w czasie. Pozwala dokładnie policzyć, ile bajtów zajmie dowolny
+     * zakres filmu skopiowany bez rekompresji.
+     *
+     * @param keyframes czasy klatek kluczowych (s, posortowane)
+     * @param times     czasy pakietów wideo i audio (s, posortowane)
+     * @param cumBytes  cumBytes[i] = suma rozmiarów pakietów 0..i-1 (długość = times.length + 1)
      */
-    public static double[] keyframes(Path file) throws IOException, InterruptedException {
+    public record PacketIndex(double[] keyframes, double[] times, long[] cumBytes) {
+
+        /** Liczba bajtów danych wideo i audio z przedziału [from, to). */
+        public long bytesBetween(double from, double to) {
+            if (to <= from) return 0;
+            return cumBytes[lowerBound(to)] - cumBytes[lowerBound(from)];
+        }
+
+        private int lowerBound(double t) {
+            int lo = 0, hi = times.length;
+            while (lo < hi) {
+                int mid = (lo + hi) >>> 1;
+                if (times[mid] < t) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo;
+        }
+    }
+
+    /**
+     * Czyta tylko nagłówki pakietów (bez dekodowania obrazu), więc działa szybko także dla długich filmów.
+     */
+    public static PacketIndex packetIndex(Path file) throws IOException, InterruptedException {
         String probe;
         try {
             probe = probeExecutable().join();
         } catch (CompletionException e) {
             throw new IOException("Nie znaleziono programu ffprobe: " + e.getCause().getMessage(), e.getCause());
         }
-        Process p = new ProcessBuilder(probe, "-v", "error", "-select_streams", "v:0",
-                "-show_entries", "packet=pts_time,flags:format=start_time",
+        // kolejność pól w CSV: pakiet = stream_index,pts_time,size,flags; strumień = index,codec_type; format = start_time
+        Process p = new ProcessBuilder(probe, "-v", "error",
+                "-show_entries", "packet=stream_index,pts_time,size,flags:stream=index,codec_type:format=start_time",
                 "-of", "csv=p=0", file.toString())
                 .redirectError(ProcessBuilder.Redirect.DISCARD)
                 .start();
-        List<Double> times = new ArrayList<>();
+        record Pkt(int stream, double time, long size, boolean key) {}
+        List<Pkt> packets = new ArrayList<>();
+        java.util.Map<Integer, String> types = new java.util.HashMap<>();
         double start = 0;
         try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
             String line;
             while ((line = r.readLine()) != null) {
-                String[] parts = line.trim().split(",");
+                String[] f = line.trim().split(",");
                 try {
-                    if (parts.length >= 2 && parts[1].contains("K")) {
-                        times.add(Double.parseDouble(parts[0]));
-                    } else if (parts.length == 1 && !parts[0].isEmpty()) {
-                        start = Double.parseDouble(parts[0]); // format=start_time
+                    if (f.length >= 4) {
+                        packets.add(new Pkt(Integer.parseInt(f[0]), Double.parseDouble(f[1]),
+                                Long.parseLong(f[2]), f[3].contains("K")));
+                    } else if (f.length == 2) {
+                        types.put(Integer.parseInt(f[0]), f[1]);
+                    } else if (f.length == 1 && !f[0].isEmpty()) {
+                        start = Double.parseDouble(f[0]);
                     }
                 } catch (NumberFormatException ignored) {
-                    // "N/A"
+                    // "N/A" (np. pakiety bez znacznika czasu)
                 }
             }
         }
-        if (p.waitFor() != 0 && times.isEmpty()) {
-            throw new IOException("ffprobe nie odczytał klatek kluczowych.");
+        int exit = p.waitFor();
+        int video = types.entrySet().stream()
+                .filter(e -> "video".equals(e.getValue()))
+                .mapToInt(java.util.Map.Entry::getKey)
+                .min().orElse(-1);
+        if (video < 0 || (exit != 0 && packets.isEmpty())) {
+            throw new IOException("ffprobe nie odczytał pakietów wideo.");
         }
         double offset = start;
-        return times.stream()
-                .mapToDouble(t -> Math.max(0, t - offset))
-                .sorted()
-                .distinct()
-                .toArray();
+        double[] keyframes = packets.stream()
+                .filter(k -> k.stream() == video && k.key())
+                .mapToDouble(k -> Math.max(0, k.time() - offset))
+                .sorted().distinct().toArray();
+        List<Pkt> media = packets.stream()
+                .filter(k -> {
+                    String t = types.get(k.stream());
+                    return "video".equals(t) || "audio".equals(t);
+                })
+                .sorted(java.util.Comparator.comparingDouble(Pkt::time))
+                .toList();
+        double[] times = new double[media.size()];
+        long[] cum = new long[media.size() + 1];
+        for (int i = 0; i < media.size(); i++) {
+            times[i] = Math.max(0, media.get(i).time() - offset);
+            cum[i + 1] = cum[i] + media.get(i).size();
+        }
+        return new PacketIndex(keyframes, times, cum);
     }
 
     /** Zwraca klatkę z chwili {@code t} jako PNG. */

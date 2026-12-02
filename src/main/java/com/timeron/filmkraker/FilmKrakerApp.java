@@ -70,6 +70,14 @@ public class FilmKrakerApp extends Application {
     private final Label statRange = new Label("–");
     private final Label statCuts = new Label("0");
     private final Label statOut = new Label("–");
+    private final Label statSize = new Label("–");
+    private final Tooltip statSizeTip = new Tooltip();
+    private long fileSize;
+    private Path preciseRateFile;
+    private Double preciseRate;
+    private boolean preciseEstimating;
+    private boolean keyframesLoading;
+    private boolean keyframesAnnounce;
     private final Label statusLabel = new Label();
     private final FlowPane cutChips = new FlowPane(8, 8);
     private final Region playIcon = Icons.icon(Icons.PLAY, 16);
@@ -78,6 +86,7 @@ public class FilmKrakerApp extends Application {
     private final ToggleButton keyframesToggle = new ToggleButton("Klatki kluczowe");
     private Path keyframesFile;
     private double[] keyframesCache;
+    private Ffmpeg.PacketIndex packetIndex;
     private final ComboBox<Exporter.Mode> modeBox = new ComboBox<>();
     private final CheckBox deleteOriginal = new CheckBox("Usuń oryginał po udanym zapisie (do Kosza)");
     private final ProgressBar progress = new ProgressBar(0);
@@ -227,7 +236,7 @@ public class FilmKrakerApp extends Application {
                 + "żółte pola pokazują nadmiar, który zostanie zachowany przed początkiem fragmentu."));
         keyframesToggle.disableProperty().bind(loaded.not().or(busy));
         keyframesToggle.selectedProperty().addListener((o, was, on) -> {
-            if (on) loadKeyframes();
+            if (on) loadKeyframes(true);
             else timeline.setKeyframes(null);
         });
 
@@ -242,7 +251,10 @@ public class FilmKrakerApp extends Application {
         HBox stats = new HBox(10,
                 stat("Zakres", statRange, false),
                 stat("Wycięcia", statCuts, false),
-                stat("Długość wyniku", statOut, true));
+                stat("Długość wyniku", statOut, true),
+                stat("Szacowany rozmiar", statSize, false));
+        statSizeTip.setShowDelay(javafx.util.Duration.millis(300));
+        Tooltip.install(statSize.getParent(), statSizeTip);
         stats.setAlignment(Pos.CENTER_LEFT);
         stats.setMinWidth(Region.USE_PREF_SIZE);
         cutChips.setAlignment(Pos.CENTER_LEFT);
@@ -282,7 +294,10 @@ public class FilmKrakerApp extends Application {
         modeBox.setTooltip(new Tooltip("Dokładny: cięcie co do klatki, wymaga ponownego kodowania (wolniej).\n"
                 + "Szybki: kopiuje strumienie bez utraty jakości, ale cięcie wypada na najbliższej klatce kluczowej."));
         modeBox.disableProperty().bind(busy);
-        modeBox.valueProperty().addListener((o, a, m) -> timeline.setShowOverhang(m == Exporter.Mode.FAST));
+        modeBox.valueProperty().addListener((o, a, m) -> {
+            timeline.setShowOverhang(m == Exporter.Mode.FAST);
+            refreshSummary();
+        });
         timeline.setShowOverhang(modeBox.getValue() == Exporter.Mode.FAST);
         deleteOriginal.disableProperty().bind(busy);
         Label modeCaption = new Label("Tryb zapisu");
@@ -344,7 +359,7 @@ public class FilmKrakerApp extends Application {
                     : "Wczytano. Przeciągnij uchwyty na krańcach osi czasu, aby przyciąć początek i koniec.";
             pendingNotice = null;
             setStatus(d > 0 ? base + note : "Nie udało się odczytać długości filmu.", d <= 0);
-            if (d > 0 && keyframesToggle.isSelected()) loadKeyframes();
+            if (d > 0) loadKeyframes(keyframesToggle.isSelected());
         });
         preview.setOnTime(this::onPlaybackTime);
         preview.setOnMessage(m -> setStatus(m, false));
@@ -386,42 +401,71 @@ public class FilmKrakerApp extends Application {
         saveButton.setText("Zapisz jako " + outputFor(path).getFileName());
         keyframesFile = null;
         keyframesCache = null;
+        packetIndex = null;
+        keyframesLoading = false;
+        preciseRateFile = null;
+        preciseRate = null;
+        preciseEstimating = false;
+        try {
+            fileSize = Files.size(path);
+        } catch (Exception e) {
+            fileSize = 0;
+        }
         timeline.setKeyframes(null);
         setStatus("Wczytywanie…", false);
         preview.load(path);
     }
 
-    /** Odczytuje (w tle) i pokazuje klatki kluczowe otwartego filmu. */
-    private void loadKeyframes() {
+    /**
+     * Odczytuje (w tle) klatki kluczowe otwartego filmu. Są potrzebne do szacowania rozmiaru,
+     * a na osi czasu pokazywane tylko po włączeniu przycisku "Klatki kluczowe".
+     *
+     * @param announce czy pokazać podsumowanie w wierszu komunikatów
+     */
+    private void loadKeyframes(boolean announce) {
         Path file = currentFile;
         if (file == null || !loaded.get()) return;
         if (file.equals(keyframesFile) && keyframesCache != null) {
-            timeline.setKeyframes(keyframesCache);
-            setStatus(keyframesSummary(keyframesCache), false);
+            showKeyframes(announce);
             return;
         }
-        setStatus("Odczytywanie klatek kluczowych…", false);
+        keyframesAnnounce |= announce;
+        if (keyframesLoading) return;
+        keyframesLoading = true;
+        if (announce) setStatus("Odczytywanie klatek kluczowych…", false);
         Thread t = new Thread(() -> {
             try {
-                double[] kf = Ffmpeg.keyframes(file);
+                Ffmpeg.PacketIndex index = Ffmpeg.packetIndex(file);
                 Platform.runLater(() -> {
                     if (!file.equals(currentFile)) return;
+                    keyframesLoading = false;
                     keyframesFile = file;
-                    keyframesCache = kf;
-                    if (!keyframesToggle.isSelected()) return;
-                    timeline.setKeyframes(kf);
-                    setStatus(keyframesSummary(kf), false);
+                    keyframesCache = index.keyframes();
+                    packetIndex = index;
+                    showKeyframes(keyframesAnnounce);
+                    keyframesAnnounce = false;
+                    refreshSummary();
                 });
             } catch (Exception e) {
                 Platform.runLater(() -> {
                     if (!file.equals(currentFile)) return;
-                    keyframesToggle.setSelected(false);
-                    setStatus("Nie udało się odczytać klatek kluczowych: " + e.getMessage(), true);
+                    keyframesLoading = false;
+                    if (keyframesAnnounce || keyframesToggle.isSelected()) {
+                        keyframesToggle.setSelected(false);
+                        setStatus("Nie udało się odczytać klatek kluczowych: " + e.getMessage(), true);
+                    }
+                    keyframesAnnounce = false;
                 });
             }
         }, "keyframes");
         t.setDaemon(true);
         t.start();
+    }
+
+    private void showKeyframes(boolean announce) {
+        if (!keyframesToggle.isSelected()) return;
+        timeline.setKeyframes(keyframesCache);
+        if (announce) setStatus(keyframesSummary(keyframesCache), false);
     }
 
     private String keyframesSummary(double[] kf) {
@@ -500,15 +544,17 @@ public class FilmKrakerApp extends Application {
             statRange.setText("–");
             statCuts.setText("0");
             statOut.setText("–");
+            statSize.setText("–");
             cutChips.getChildren().clear();
             return;
         }
         List<Range> keep = model.keepRanges();
         double out = keep.stream().mapToDouble(Range::length).sum();
-        fileMeta.setText(CutModel.fmt(model.getDuration()));
+        fileMeta.setText(CutModel.fmt(model.getDuration()) + (fileSize > 0 ? "  ·  " + formatBytes(fileSize) : ""));
         statRange.setText(CutModel.fmt(model.getTrimStart()) + "  –  " + CutModel.fmt(model.getTrimEnd()));
         statCuts.setText(String.valueOf(model.getCuts().size()));
         statOut.setText(keep.isEmpty() ? "nic nie zostaje!" : CutModel.fmt(out));
+        updateSizeEstimate(keep, out);
 
         cutChips.getChildren().clear();
         for (Segment s : model.getCuts()) {
@@ -528,6 +574,94 @@ public class FilmKrakerApp extends Application {
             });
             cutChips.getChildren().add(chip);
         }
+    }
+
+    /** Szacowany rozmiar pliku wynikowego dla bieżącego trybu zapisu. */
+    private void updateSizeEstimate(List<Range> keep, double outDuration) {
+        double d = model.getDuration();
+        if (keep.isEmpty() || d <= 0 || fileSize <= 0) {
+            statSize.setText(keep.isEmpty() ? "0 B" : "–");
+            statSizeTip.setText("");
+            return;
+        }
+        if (modeBox.getValue() == Exporter.Mode.FAST) {
+            // strumienie są kopiowane bez zmian, a każdy fragment zaczyna się od wcześniejszej
+            // klatki kluczowej (nadmiar); jeśli znamy indeks pakietów - sumujemy dokładne rozmiary
+            boolean kfKnown = currentFile != null && currentFile.equals(keyframesFile) && keyframesCache != null;
+            double effective = 0;
+            long packetBytes = 0;
+            for (Range r : keep) {
+                double start = kfKnown ? TimelineView.previousKeyframe(keyframesCache, r.start()) : r.start();
+                effective += r.end() - start;
+                if (kfKnown && packetIndex != null) packetBytes += packetIndex.bytesBetween(start, r.end());
+            }
+            double bytes = kfKnown && packetIndex != null
+                    ? packetBytes * 1.003 + 4096          // + nagłówki kontenera MP4 (ok. 0,3%)
+                    : fileSize * Math.min(1.0, effective / d);
+            statSize.setText("≈ " + formatBytes((long) bytes) + "  (" + percent(bytes) + ")");
+            statSizeTip.setText((packetIndex != null && kfKnown
+                    ? "Tryb Szybki kopiuje dane bez zmian – policzono rzeczywisty rozmiar zachowanych fragmentów."
+                    : "Tryb Szybki kopiuje dane bez zmian – szacunek proporcjonalny do długości.")
+                    + (kfKnown && effective - outDuration > 0.05
+                    ? String.format("%nUwzględniono nadmiar do klatek kluczowych: +%s.", CutModel.fmt(effective - outDuration))
+                    : "")
+                    + "\nOryginał: " + formatBytes(fileSize) + ".");
+        } else {
+            Path file = currentFile;
+            if (file != null && file.equals(preciseRateFile) && preciseRate != null) {
+                double bytes = preciseRate * outDuration;
+                statSize.setText("≈ " + formatBytes((long) bytes) + "  (" + percent(bytes) + ")");
+                statSizeTip.setText("Tryb Dokładny koduje film od nowa – rozmiar oszacowano na podstawie"
+                        + "\nkilku zakodowanych próbek. Rzeczywisty wynik może się różnić o kilkanaście procent."
+                        + "\nOryginał: " + formatBytes(fileSize) + ".");
+            } else {
+                statSize.setText("obliczanie…");
+                statSizeTip.setText("Kodowanie krótkich próbek, żeby oszacować rozmiar w trybie Dokładnym…");
+                estimatePreciseRate();
+            }
+        }
+    }
+
+    /** W tle koduje próbki filmu, żeby oszacować rozmiar w trybie Dokładnym. */
+    private void estimatePreciseRate() {
+        Path file = currentFile;
+        if (file == null || preciseEstimating || busy.get()) return;
+        preciseEstimating = true;
+        Thread t = new Thread(() -> {
+            Double rate = null;
+            try {
+                rate = Exporter.estimatePreciseBytesPerSecond(file);
+            } catch (Exception ignored) {
+            }
+            Double result = rate;
+            Platform.runLater(() -> {
+                if (!file.equals(currentFile)) return;
+                preciseEstimating = false;
+                preciseRateFile = file;
+                preciseRate = result;
+                if (result == null) {
+                    statSize.setText("nieznany");
+                    statSizeTip.setText("Nie udało się oszacować rozmiaru w trybie Dokładnym.");
+                } else {
+                    refreshSummary();
+                }
+            });
+        }, "size-estimate");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    private String percent(double bytes) {
+        return Math.round(100.0 * bytes / fileSize) + "%";
+    }
+
+    static String formatBytes(long bytes) {
+        if (bytes < 1024) return bytes + " B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024) return String.format("%.0f KB", kb);
+        double mb = kb / 1024.0;
+        if (mb < 1024) return String.format(mb < 10 ? "%.1f MB" : "%.0f MB", mb);
+        return String.format("%.2f GB", mb / 1024.0);
     }
 
     private void updateTimeLabel() {
