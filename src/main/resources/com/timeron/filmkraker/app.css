@@ -1,0 +1,96 @@
+.root {
+    -fx-base: #2b2d31;
+    -fx-background: #1e1f22;
+    -fx-control-inner-background: #2b2d31;
+    -fx-accent: #3d8bfd;
+    -fx-focus-color: #3d8bfd;
+    -fx-faint-focus-color: transparent;
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+}
+
+.panel {
+    -fx-background-color: #232428;
+    -fx-padding: 8 14 8 14;
+}
+
+.file-label {
+    -fx-text-fill: #c9ccd1;
+}
+
+.preview {
+    -fx-background-color: black;
+}
+
+.preview.drop-active {
+    -fx-border-color: #3d8bfd;
+    -fx-border-width: 4;
+    -fx-border-style: segments(14, 8);
+    -fx-background-color: #0d1a2e;
+}
+
+.hint {
+    -fx-text-fill: #8a8f98;
+    -fx-font-size: 20px;
+    -fx-text-alignment: center;
+}
+
+.time-label {
+    -fx-font-family: "Consolas";
+    -fx-font-size: 15px;
+    -fx-text-fill: #e8eaed;
+    -fx-padding: 0 8 0 8;
+}
+
+.summary {
+    -fx-text-fill: #c9ccd1;
+}
+
+.hints {
+    -fx-text-fill: #6f747c;
+    -fx-font-size: 11px;
+}
+
+.chip {
+    -fx-background-color: #5c2b29;
+    -fx-background-radius: 12;
+    -fx-padding: 2 4 2 10;
+}
+
+.chip.selected {
+    -fx-background-color: #9a3d36;
+}
+
+.chip .label {
+    -fx-text-fill: #ffd7d3;
+    -fx-font-family: "Consolas";
+    -fx-cursor: hand;
+}
+
+.chip .button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #ffd7d3;
+    -fx-padding: 0 5 0 5;
+}
+
+.chip .button:hover {
+    -fx-background-color: #00000040;
+    -fx-background-radius: 10;
+}
+
+.button.primary {
+    -fx-base: #2f6fde;
+    -fx-font-weight: bold;
+}
+
+.toggle-button:selected {
+    -fx-base: #2f6fde;
+}
+
+.status {
+    -fx-text-fill: #9aa0a6;
+}
+
+.status-error {
+    -fx-text-fill: #ff8a80;
+}
