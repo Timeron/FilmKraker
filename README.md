@@ -2,6 +2,16 @@
 
 Przycinanie filmów MP4 (JavaFX + wbudowany FFmpeg).
 
+## Paczka do dystrybucji (ZIP)
+
+```
+deploy.bat
+```
+
+Skrypt zbuduje aplikację i utworzy `release/FilmKraker-<wersja>-windows-x64.zip`. W środku jest
+folder `FilmKraker/` z `FilmKraker.exe`, własną Javą, FFmpeg i instrukcją `CZYTAJ.txt`. Po
+rozpakowaniu działa na Windows 10/11 64-bit bez żadnej instalacji. Do budowania potrzebny jest JDK 22+.
+
 ## Budowanie `.exe`
 
 ```

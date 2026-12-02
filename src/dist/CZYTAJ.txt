@@ -1,0 +1,33 @@
+FilmKraker - przycinanie filmów MP4
+===================================
+
+Uruchomienie
+------------
+1. Rozpakuj cały folder FilmKraker w dowolnym miejscu (np. Dokumenty lub Pulpit).
+2. Uruchom FilmKraker.exe. Możesz zrobić do niego skrót na pulpicie.
+
+Nie trzeba niczego instalować, bo Java i FFmpeg są w folderze aplikacji.
+Nie usuwaj ani nie przenoś osobno folderów "app" i "runtime",
+ponieważ FilmKraker.exe bez nich nie zadziała.
+
+Wymagania: Windows 10 lub 11 w wersji 64-bitowej.
+
+Uwagi
+-----
+- Przy pierwszym uruchomieniu Windows może pokazać komunikat
+  "System Windows ochronił ten komputer". Kliknij "Więcej informacji",
+  a potem "Uruchom mimo to".
+- Pierwsze uruchomienie trwa kilka sekund dłużej, bo FFmpeg jest wtedy
+  rozpakowywany do folderu %USERPROFILE%\.javacpp\cache.
+- W wersjach Windows "N" (bez Windows Media Player) zamiast odtwarzania
+  widać podgląd stopklatek. Przycinanie i zapis działają normalnie.
+  Odtwarzanie włączysz, instalując "Media Feature Pack"
+  (Ustawienia > Aplikacje > Funkcje opcjonalne).
+
+Obsługa
+-------
+- Otwieranie: przycisk "Otwórz film" albo przeciągnięcie pliku MP4 na okno
+  lub na FilmKraker.exe.
+- Uchwyty na krańcach osi czasu przycinają początek i koniec filmu.
+- "Wytnij fragment" (klawisz X) usuwa fragment ze środka filmu.
+- Zapis tworzy obok oryginału plik CUT_<nazwa>.mp4.
