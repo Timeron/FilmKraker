@@ -114,7 +114,7 @@ public class FilmKrakerApp extends Application {
 
         wireModel();
 
-        stage.setTitle("FilmKraker");
+        stage.setTitle(AppInfo.title());
         stage.setMinWidth(820);
         stage.setMinHeight(600);
         stage.setScene(scene);
@@ -145,7 +145,11 @@ public class FilmKrakerApp extends Application {
         brand.getStyleClass().add("brand");
         Label brand2 = new Label("Kraker");
         brand2.getStyleClass().addAll("brand", "brand-accent");
-        HBox brandBox = new HBox(8, logo, new HBox(brand, brand2));
+        Label version = new Label("v" + AppInfo.VERSION);
+        version.getStyleClass().add("version-badge");
+        version.setTooltip(new Tooltip("Wersja " + AppInfo.VERSION
+                + (AppInfo.BUILD_DATE.isEmpty() ? "" : "\nZbudowano: " + AppInfo.BUILD_DATE)));
+        HBox brandBox = new HBox(8, logo, new HBox(brand, brand2), version);
         brandBox.setAlignment(Pos.CENTER_LEFT);
 
         fileLabel.getStyleClass().add("file-name");
@@ -362,7 +366,7 @@ public class FilmKrakerApp extends Application {
         fileLabel.setText(path.getFileName().toString());
         fileLabel.getTooltip().setText(path.toString());
         fileMeta.setText("");
-        stage.setTitle("FilmKraker – " + path.getFileName());
+        stage.setTitle(AppInfo.title() + " – " + path.getFileName());
         saveButton.setText("Zapisz jako " + outputFor(path).getFileName());
         setStatus("Wczytywanie…", false);
         preview.load(path);

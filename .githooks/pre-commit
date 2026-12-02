@@ -1,0 +1,67 @@
+#!/bin/sh
+# ---------------------------------------------------------------------------
+# Automatyczne podbijanie wersji przy każdym commicie: 1.2.3 -> 1.2.4
+#
+# Zmienia wersję projektu w pom.xml (linia <version> bezpośrednio w <project>)
+# i dodaje tę zmianę do commita. Inne niezatwierdzone zmiany w pom.xml
+# NIE są dodawane do commita.
+#
+# Wersja NIE jest podbijana, gdy:
+#  - wersja w pom.xml w tym commicie została już zmieniona ręcznie
+#    (np. przejście na 1.1.0 albo 2.0.0),
+#  - trwa merge / rebase / cherry-pick,
+#  - ustawiono zmienną SKIP_VERSION_BUMP=1,
+#  - commit jest wykonywany z --no-verify (git wtedy pomija hooki).
+#
+# Włączenie (jednorazowo w każdej kopii repozytorium):
+#   git config core.hooksPath .githooks
+# ---------------------------------------------------------------------------
+
+[ "$SKIP_VERSION_BUMP" = "1" ] && exit 0
+
+GIT_DIR=$(git rev-parse --git-dir) || exit 0
+for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD rebase-merge rebase-apply; do
+    [ -e "$GIT_DIR/$marker" ] && exit 0
+done
+
+# pierwszy commit w repozytorium - nie ma z czym porównać
+git rev-parse --verify -q HEAD >/dev/null || exit 0
+
+# wersja projektu: linia "<version>X.Y.Z</version>" z wcięciem 4 spacji (bezpośrednio w <project>)
+VERSION_RE='^    <version>\([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)</version>'
+
+extract() {
+    sed -n "s#${VERSION_RE}.*#\1.\2.\3#p" | head -n 1
+}
+
+HEAD_VERSION=$(git show HEAD:pom.xml 2>/dev/null | extract)
+STAGED_VERSION=$(git show :pom.xml 2>/dev/null | extract)
+
+if [ -z "$HEAD_VERSION" ] || [ -z "$STAGED_VERSION" ]; then
+    echo "pre-commit: nie znaleziono wersji X.Y.Z w pom.xml - pomijam podbicie wersji." >&2
+    exit 0
+fi
+
+# wersja zmieniona ręcznie w tym commicie - zostawiamy ją
+[ "$HEAD_VERSION" != "$STAGED_VERSION" ] && exit 0
+
+MAJOR=$(echo "$HEAD_VERSION" | cut -d. -f1)
+MINOR=$(echo "$HEAD_VERSION" | cut -d. -f2)
+PATCH=$(echo "$HEAD_VERSION" | cut -d. -f3)
+NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
+
+# adres z separatorem "#", bo wzorzec zawiera "/" (</version>)
+REPLACE="0,\#${VERSION_RE}#s##    <version>${NEW_VERSION}</version>#"
+
+# 1) wersja w indeksie (tylko ta jedna linia - pozostałe zmiany pom.xml nie trafiają do commita)
+MODE=$(git ls-files -s pom.xml | cut -d' ' -f1)
+BLOB=$(git show :pom.xml | sed "$REPLACE" | git hash-object -w --stdin) || exit 1
+git update-index --cacheinfo "${MODE:-100644},$BLOB,pom.xml" || exit 1
+
+# 2) ta sama zmiana w pliku roboczym
+if [ -f pom.xml ]; then
+    sed -i "$REPLACE" pom.xml || exit 1
+fi
+
+echo "pre-commit: wersja $HEAD_VERSION -> $NEW_VERSION"
+exit 0

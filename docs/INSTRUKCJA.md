@@ -224,15 +224,41 @@ release\FilmKraker-<wersja>-windows-x64.zip     (ok. 65 MB)
 
 Przy błędzie skrypt wypisuje jego powód, kończy się z kodem 1 i paczka nie powstaje.
 
-### Zmiana numeru wersji
+### Wersja aplikacji
 
-Numer wersji jest w `pom.xml`:
+Numer wersji ma postać `GŁÓWNA.POBOCZNA.POPRAWKA`, np. `1.0.7`, a jedynym źródłem jest `pom.xml`:
 
 ```xml
-<version>1.0.0</version>
+<version>1.0.7</version>
 ```
 
-Po jego zmianie `deploy.bat` sam nada paczce nową nazwę, np. `FilmKraker-1.1.0-windows-x64.zip`.
+Ten numer widać w kilku miejscach:
+
+- w aplikacji: plakietka `v1.0.7` obok logo (w dymku jest też data budowania) oraz tytuł okna
+  `FilmKraker 1.0.7`,
+- w nazwie paczki: `FilmKraker-1.0.7-windows-x64.zip`,
+- we właściwościach pliku `FilmKraker.exe` (prawy przycisk → Właściwości → Szczegóły).
+
+#### Automatyczne podbijanie wersji przy każdym commicie
+
+Hook gita `.githooks/pre-commit` przy każdym commicie zwiększa ostatnią cyfrę wersji
+(`1.0.7` → `1.0.8`) i dołącza zmieniony `pom.xml` do commita. Inne, niezatwierdzone zmiany
+w `pom.xml` nie trafiają do commita.
+
+Hook trzeba **włączyć raz w każdej kopii repozytorium**, np. po `git clone`:
+
+```bat
+git config core.hooksPath .githooks
+```
+
+Wersja **nie** jest podbijana, gdy:
+
+| Sytuacja | Po co |
+|---|---|
+| w commicie ręcznie zmieniono wersję w `pom.xml` | żeby zmienić wersję główną lub poboczną: ustaw np. `1.1.0` albo `2.0.0`, a kolejne commity dadzą `1.1.1`, `1.1.2`… |
+| trwa merge, rebase albo cherry-pick | żeby nie podbijać wersji przy przepisywaniu historii |
+| `set SKIP_VERSION_BUMP=1` (cmd) lub `SKIP_VERSION_BUMP=1 git commit …` (bash) | jednorazowe pominięcie |
+| `git commit --no-verify` | git pomija wtedy wszystkie hooki; przydatne np. przy `git commit --amend`, żeby nie podbić wersji drugi raz |
 
 ### Budowanie samego folderu z `.exe` (bez ZIP)
 
@@ -278,6 +304,7 @@ mvnw test
 ```
 src/main/java/com/timeron/filmkraker/
 ├── Launcher.java        punkt startowy (main)
+├── AppInfo.java         wersja i data budowania (z version.properties)
 ├── FilmKrakerApp.java   okno główne, obsługa zdarzeń, zapis
 ├── TimelineView.java    oś czasu z uchwytami i wycięciami
 ├── PreviewPane.java     podgląd (odtwarzacz JavaFX / stopklatki z FFmpeg)
@@ -287,8 +314,10 @@ src/main/java/com/timeron/filmkraker/
 ├── Icons.java           ikony wektorowe
 └── WindowsTheme.java    ciemny pasek tytułu okna w Windows
 src/main/resources/com/timeron/filmkraker/app.css   motyw graficzny
+src/main/resources/com/timeron/filmkraker/version.properties   wersja wpisywana przez Mavena
 src/dist/CZYTAJ.txt      instrukcja dołączana do paczki ZIP
 deploy.bat               budowanie paczki ZIP
+.githooks/pre-commit     automatyczne podbijanie wersji przy commicie
 ```
 
 ---

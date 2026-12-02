@@ -600,3 +600,14 @@
     -fx-background-color: #6c72ff26;
     -icon-color: #c3c6ff;
 }
+
+.version-badge {
+    -fx-background-color: #7c6cff24;
+    -fx-background-radius: 999;
+    -fx-border-color: #7c6cff4d;
+    -fx-border-radius: 999;
+    -fx-padding: 1 8 1 8;
+    -fx-text-fill: #b9b0ff;
+    -fx-font-family: "Cascadia Mono", "Consolas", monospace;
+    -fx-font-size: 11px;
+}

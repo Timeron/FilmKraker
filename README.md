@@ -17,6 +17,7 @@ tworzenie paczki ZIP i rozwiązywanie problemów.
 | Zbudowanie samego `.exe` | `mvnw clean package -Pexe` → `target\dist\FilmKraker\FilmKraker.exe` |
 | Uruchomienie z kodu | `mvnw javafx:run` albo klasa `com.timeron.filmkraker.Launcher` w IDE |
 | Testy | `mvnw test` |
+| Włączenie automatycznego podbijania wersji (raz po `git clone`) | `git config core.hooksPath .githooks` |
 
 Do budowania potrzebny jest JDK 22+. Na komputerze docelowym nie trzeba niczego instalować
 (Windows 10/11 64-bit).

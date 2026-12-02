@@ -6,7 +6,7 @@
 
     <groupId>com.timeron</groupId>
     <artifactId>FilmKraker</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <name>FilmKraker</name>
 
     <properties>
@@ -18,6 +18,8 @@
         <junit.version>5.12.1</junit.version>
         <main.class>com.timeron.filmkraker.Launcher</main.class>
         <app.dir>${project.build.directory}/app</app.dir>
+        <maven.build.timestamp.format>yyyy-MM-dd HH:mm 'UTC'</maven.build.timestamp.format>
+        <build.timestamp>${maven.build.timestamp}</build.timestamp>
     </properties>
 
     <dependencies>
@@ -72,6 +74,23 @@
 
     <build>
         <finalName>FilmKraker</finalName>
+        <resources>
+            <!-- version.properties dostaje wersję i datę budowania z pom.xml -->
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>**/version.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>src/main/resources</directory>
+                <filtering>false</filtering>
+                <excludes>
+                    <exclude>**/version.properties</exclude>
+                </excludes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
