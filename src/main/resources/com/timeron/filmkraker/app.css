@@ -332,6 +332,31 @@
     -fx-font-weight: bold;
 }
 
+.button.star {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+    -fx-background-radius: 6;
+    -fx-padding: 4;
+    -fx-cursor: hand;
+    -icon-color: #3a4050;
+}
+
+.button.star:hover {
+    -fx-background-color: #fbbf2414;
+}
+
+.button.star.preview {
+    -icon-color: #fbbf24aa;
+}
+
+.button.star.on {
+    -icon-color: #fbbf24;
+}
+
+.button.star:disabled {
+    -fx-opacity: 0.45;
+}
+
 .stat-value.saved-plus {
     -fx-text-fill: #34d399;
 }

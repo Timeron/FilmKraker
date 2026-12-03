@@ -71,8 +71,8 @@ Obsługiwane pliki to `.mp4`, a także `.m4v` i `.mov`. Wynik zawsze jest zapisy
 
 Od góry:
 
-1. **Pasek górny:** nazwa, długość i rozmiar otwartego filmu, przycisk **✕** zamykający film
-   oraz przycisk **Otwórz film**.
+1. **Pasek górny:** nazwa, długość i rozmiar otwartego filmu, przycisk **✕** zamykający film,
+   **ocena** w gwiazdkach oraz przycisk **Otwórz film**.
 2. **Podgląd:** obraz filmu w miejscu wskaźnika odtwarzania.
 3. **Panel edycji:**
    - przycisk ▶ (odtwórz/pauza) i aktualny czas,
@@ -177,6 +177,7 @@ Koniec fragmentu (prawy uchwyt i początek wycięcia) jest w obu trybach dokład
 | **O** | ustaw koniec w miejscu wskaźnika |
 | **X** | dodaj wycięcie od miejsca wskaźnika |
 | **Delete** | usuń zaznaczone wycięcie |
+| **1**–**5** / **0** | ustaw ocenę w gwiazdkach / usuń ocenę |
 | **Esc** | zamknij wczytany film od razu, bez pytania (zaznaczone cięcia przepadają) |
 | **Ctrl + W** | zamknij wczytany film (jeśli są zaznaczone cięcia, program najpierw zapyta) |
 
@@ -206,6 +207,27 @@ czy go zastąpić. W trakcie zapisu widać pasek postępu, a przycisk **Anuluj**
 - Przy błędzie lub anulowaniu oryginał zostaje nietknięty, a plik tymczasowy jest usuwany.
 
 Po zapisie z usunięciem oryginału program od razu otwiera nowy plik `CUT_…`.
+
+### Ocena w gwiazdkach
+
+Na górnym pasku, obok nazwy pliku, możesz ocenić film od 1 do 5 gwiazdek: kliknij gwiazdkę
+albo naciśnij klawisz **1**–**5**. Ponowne kliknięcie tej samej gwiazdki lub klawisz **0** usuwa ocenę.
+
+Ocena jest zapisywana **w nazwie pliku** jako znaki `+` na jej końcu, tyle, ile gwiazdek:
+
+| Plik | Ocena | Wynik |
+|---|---|---|
+| `Wakacje.mp4` | ★★★ | `Wakacje+++.mp4` |
+| `Wakacje+++++.mp4` | ★★ | `Wakacje++.mp4` (istniejące `+` są zastępowane) |
+| `Wakacje++.mp4` | brak | `Wakacje.mp4` |
+
+Po otwarciu pliku, którego nazwa kończy się znakami `+`, gwiazdki ustawiają się automatycznie.
+
+- **Film przycięty:** ocena trafia do nazwy nowego pliku, np. `CUT_Wakacje+++.mp4`.
+- **Film bez przycięć, zmieniona tylko ocena:** przycisk zapisu zmienia się na
+  **Zmień nazwę na …**. Kliknięcie zmienia tylko nazwę oryginału, bez kopiowania filmu i bez
+  przedrostka `CUT_`. Opcja usuwania oryginału jest wtedy nieaktywna. Jeśli plik o nowej nazwie
+  już istnieje, program niczego nie nadpisze.
 
 ### Szacowany rozmiar
 

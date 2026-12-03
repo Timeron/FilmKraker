@@ -53,6 +53,15 @@ public class FilmKrakerApp extends Application {
     private final CutModel model = new CutModel();
     private final BooleanProperty loaded = new SimpleBooleanProperty(false);
     private final BooleanProperty busy = new SimpleBooleanProperty(false);
+    /** Zapis tylko zmieni nazwę pliku (brak przycięć, zmieniona ocena). */
+    private final BooleanProperty renameOnly = new SimpleBooleanProperty(false);
+
+    // ocena w gwiazdkach = liczba znaków "+" na końcu nazwy pliku
+    static final int MAX_STARS = 5;
+    private final javafx.beans.property.IntegerProperty rating = new javafx.beans.property.SimpleIntegerProperty(0);
+    private int initialRating;
+    private final Button[] starButtons = new Button[MAX_STARS];
+    private int hoverStars = -1;
 
     private Stage stage;
     private PreviewPane preview;
@@ -193,7 +202,7 @@ public class FilmKrakerApp extends Application {
         open.setOnAction(e -> chooseFile());
         open.disableProperty().bind(busy);
 
-        HBox top = new HBox(18, brandBox, filePill, spacer, open);
+        HBox top = new HBox(18, brandBox, filePill, buildRating(), spacer, open);
         top.setAlignment(Pos.CENTER_LEFT);
         top.getStyleClass().add("top-bar");
         return top;
@@ -277,7 +286,7 @@ public class FilmKrakerApp extends Application {
         HBox summary = new HBox(16, stats, cutChips);
         summary.setAlignment(Pos.CENTER_LEFT);
 
-        Label hints = new Label("Spacja  odtwórz/pauza   ·   ← →  ±0,1 s  (Shift ±1 s, Ctrl ±5 s)   ·   I / O  początek / koniec   ·   X  wytnij   ·   Delete  usuń zaznaczone wycięcie   ·   Esc / Ctrl+W  zamknij film");
+        Label hints = new Label("Spacja  odtwórz/pauza   ·   ← →  ±0,1 s  (Shift ±1 s, Ctrl ±5 s)   ·   I / O  początek / koniec   ·   X  wytnij   ·   Delete  usuń zaznaczone wycięcie   ·   0–5  ocena   ·   Esc / Ctrl+W  zamknij film");
         hints.getStyleClass().add("hints");
 
         VBox card = new VBox(12, transport, timeline, summary, hints);
@@ -303,6 +312,58 @@ public class FilmKrakerApp extends Application {
         return box;
     }
 
+    /** Ocena filmu w gwiazdkach (0–5). Kliknięcie tej samej gwiazdki ponownie kasuje ocenę. */
+    private HBox buildRating() {
+        Label caption = new Label("Ocena");
+        caption.getStyleClass().add("field-caption");
+        HBox stars = new HBox(2);
+        stars.setAlignment(Pos.CENTER_LEFT);
+        for (int i = 0; i < MAX_STARS; i++) {
+            int n = i + 1;
+            Button b = new Button(null, Icons.icon(Icons.STAR, 16));
+            b.getStyleClass().add("star");
+            b.setFocusTraversable(false);
+            b.setMnemonicParsing(false);
+            Tooltip tip = new Tooltip(n + " " + (n == 1 ? "gwiazdka" : n < 5 ? "gwiazdki" : "gwiazdek")
+                    + " – dopisze \"" + "+".repeat(n) + "\" na końcu nazwy pliku (klawisz " + n + ")"
+                    + "\nKliknij ponownie, aby usunąć ocenę (klawisz 0)");
+            tip.setShowDelay(javafx.util.Duration.millis(400));
+            b.setTooltip(tip);
+            b.setOnAction(e -> setRating(rating.get() == n ? 0 : n));
+            b.setOnMouseEntered(e -> { hoverStars = n; paintStars(); });
+            b.setOnMouseExited(e -> { hoverStars = -1; paintStars(); });
+            b.disableProperty().bind(loaded.not().or(busy));
+            starButtons[i] = b;
+            stars.getChildren().add(b);
+        }
+        rating.addListener((o, a, v) -> {
+            paintStars();
+            updateSaveButton();
+        });
+        paintStars();
+        HBox box = new HBox(8, caption, stars);
+        box.setAlignment(Pos.CENTER_LEFT);
+        box.setMinWidth(Region.USE_PREF_SIZE);
+        return box;
+    }
+
+    private void paintStars() {
+        int shown = hoverStars > 0 ? hoverStars : rating.get();
+        for (int i = 0; i < MAX_STARS; i++) {
+            var cls = starButtons[i].getStyleClass();
+            cls.removeAll("on", "preview");
+            if (i < shown) cls.add(hoverStars > 0 ? "preview" : "on");
+        }
+    }
+
+    private void setRating(int stars) {
+        if (!loaded.get() || busy.get()) return;
+        rating.set(Math.max(0, Math.min(MAX_STARS, stars)));
+        if (renameOnly.get()) {
+            setStatus("Ocena zmieniona – zapisz, aby zmienić nazwę pliku na " + renameTarget(currentFile, rating.get()).getFileName() + ".", false);
+        }
+    }
+
     private VBox buildFooter() {
         modeBox.getItems().setAll(Exporter.Mode.values());
         modeBox.getSelectionModel().select(Exporter.Mode.FAST);
@@ -314,7 +375,7 @@ public class FilmKrakerApp extends Application {
             refreshSummary();
         });
         timeline.setShowOverhang(modeBox.getValue() == Exporter.Mode.FAST);
-        deleteOriginal.disableProperty().bind(busy);
+        deleteOriginal.disableProperty().bind(busy.or(renameOnly));
         Label modeCaption = new Label("Tryb zapisu");
         modeCaption.getStyleClass().add("field-caption");
 
@@ -413,7 +474,9 @@ public class FilmKrakerApp extends Application {
         fileLabel.getTooltip().setText(path.toString());
         fileMeta.setText("");
         stage.setTitle(AppInfo.title() + " – " + path.getFileName());
-        saveButton.setText("Zapisz jako " + outputFor(path).getFileName());
+        initialRating = Math.min(MAX_STARS, trailingPluses(baseName(path)));
+        rating.set(initialRating);
+        updateSaveButton();
         keyframesFile = null;
         keyframesCache = null;
         packetIndex = null;
@@ -469,7 +532,9 @@ public class FilmKrakerApp extends Application {
         fileMeta.setText("");
         closeFileButton.setVisible(false);
         stage.setTitle(AppInfo.title());
-        saveButton.setText("Zapisz");
+        initialRating = 0;
+        rating.set(0);
+        updateSaveButton();
         keyframesFile = null;
         keyframesCache = null;
         packetIndex = null;
@@ -608,6 +673,7 @@ public class FilmKrakerApp extends Application {
     }
 
     private void refreshSummary() {
+        updateSaveButton();
         if (model.getDuration() <= 0) {
             statRange.setText("–");
             statCuts.setText("0");
@@ -839,6 +905,12 @@ public class FilmKrakerApp extends Application {
             case I -> setTrimStartHere();
             case O -> setTrimEndHere();
             case X -> addCut();
+            case DIGIT0, DIGIT1, DIGIT2, DIGIT3, DIGIT4, DIGIT5,
+                 NUMPAD0, NUMPAD1, NUMPAD2, NUMPAD3, NUMPAD4, NUMPAD5 -> {
+                if (e.isShortcutDown() || e.isAltDown()) return;
+                String d = e.getCode().getName();
+                setRating(d.charAt(d.length() - 1) - '0');
+            }
             case DELETE, BACK_SPACE -> {
                 Segment s = timeline.selectedCutProperty().get();
                 if (s != null) model.getCuts().remove(s);
@@ -850,22 +922,116 @@ public class FilmKrakerApp extends Application {
 
     // ------------------------------------------------------------------ zapis
 
-    private static Path outputFor(Path in) {
-        String name = in.getFileName().toString();
+    /** Nazwa pliku bez rozszerzenia. */
+    static String baseName(Path p) {
+        String name = p.getFileName().toString();
         int dot = name.lastIndexOf('.');
-        String base = dot > 0 ? name.substring(0, dot) : name;
-        return in.resolveSibling(PREFIX + base + ".mp4");
+        return dot > 0 ? name.substring(0, dot) : name;
+    }
+
+    /** Rozszerzenie z kropką (np. ".mp4") albo pusty napis. */
+    static String extension(Path p) {
+        String name = p.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        return dot > 0 ? name.substring(dot) : "";
+    }
+
+    static int trailingPluses(String base) {
+        int n = 0;
+        while (n < base.length() && base.charAt(base.length() - 1 - n) == '+') n++;
+        return n;
+    }
+
+    /** Podstawa nazwy z liczbą znaków "+" na końcu ustawioną na {@code stars} (istniejące są zastępowane). */
+    static String withRating(String base, int stars) {
+        String stripped = base.substring(0, base.length() - trailingPluses(base));
+        if (stripped.isEmpty()) stripped = base; // nazwa złożona z samych "+": nie ruszamy jej
+        else stripped = stripped + "+".repeat(stars);
+        return stripped;
+    }
+
+    static Path outputFor(Path in, int stars) {
+        return in.resolveSibling(PREFIX + withRating(baseName(in), stars) + ".mp4");
+    }
+
+    static Path renameTarget(Path in, int stars) {
+        return in.resolveSibling(withRating(baseName(in), stars) + extension(in));
+    }
+
+    /** Tekst przycisku zapisu: przycięta kopia albo sama zmiana nazwy (gdy zmieniono tylko ocenę). */
+    private void updateSaveButton() {
+        if (currentFile == null) {
+            renameOnly.set(false);
+            saveButton.setText("Zapisz");
+            return;
+        }
+        boolean rename = !hasEdits() && rating.get() != initialRating;
+        renameOnly.set(rename);
+        saveButton.setText(rename
+                ? "Zmień nazwę na " + renameTarget(currentFile, rating.get()).getFileName()
+                : "Zapisz jako " + outputFor(currentFile, rating.get()).getFileName());
+    }
+
+    /** Zmienia tylko nazwę oryginału (bez kopiowania filmu), dopisując ocenę w postaci znaków "+". */
+    private void renameOriginal() {
+        Path in = currentFile;
+        Path target = renameTarget(in, rating.get());
+        if (target.getFileName().toString().equals(in.getFileName().toString())) return;
+        boolean sameFile = target.toString().equalsIgnoreCase(in.toString()); // np. tylko wielkość liter
+        if (!sameFile && Files.exists(target)) {
+            alert(Alert.AlertType.WARNING, "Plik istnieje",
+                    "Nie można zmienić nazwy – plik " + target.getFileName() + " już istnieje.");
+            return;
+        }
+        preview.dispose(); // Windows nie pozwala zmienić nazwy otwartego pliku
+        busy.set(true);
+        setStatus("Zmiana nazwy…", false);
+        Thread t = new Thread(() -> {
+            String error = null;
+            for (int attempt = 0; attempt < 15; attempt++) {
+                try {
+                    Files.move(in, target);
+                    error = null;
+                    break;
+                } catch (Exception ex) {
+                    error = ex.getClass().getSimpleName() + ": " + ex.getMessage();
+                }
+                try {
+                    Thread.sleep(200);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+            String finalError = error;
+            Platform.runLater(() -> {
+                busy.set(false);
+                if (finalError == null) {
+                    pendingNotice = "Zmieniono nazwę na " + target.getFileName() + ".";
+                    open(target);
+                } else {
+                    pendingNotice = "Nie udało się zmienić nazwy – plik pozostał bez zmian.";
+                    open(in);
+                    alertDetails("Nie zmieniono nazwy", "Nie udało się zmienić nazwy pliku:\n" + in, finalError);
+                }
+            });
+        }, "rename");
+        t.setDaemon(true);
+        t.start();
     }
 
     private void save() {
         if (!loaded.get() || busy.get()) return;
+        if (renameOnly.get()) {
+            renameOriginal();
+            return;
+        }
         List<Range> keep = model.keepRanges();
         if (keep.isEmpty()) {
             alert(Alert.AlertType.WARNING, "Nic do zapisania", "Po przycięciu nie zostaje żaden fragment filmu.");
             return;
         }
         Path in = currentFile;
-        Path out = outputFor(in);
+        Path out = outputFor(in, rating.get());
         if (Files.exists(out)) {
             Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
                     "Plik " + out.getFileName() + " już istnieje. Zastąpić go?", ButtonType.YES, ButtonType.NO);
