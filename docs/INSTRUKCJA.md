@@ -78,7 +78,7 @@ Od góry:
    - przycisk ▶ (odtwórz/pauza) i aktualny czas,
    - przyciski **Początek**, **Koniec**, **Wytnij fragment**, **Podgląd wyniku**, **Resetuj** (↻),
    - **oś czasu** z uchwytami,
-   - kafelki **Zakres**, **Wycięcia**, **Długość wyniku**, **Szacowany rozmiar** oraz lista wycięć.
+   - kafelki **Zakres**, **Wycięcia**, **Długość wyniku**, **Szacowany rozmiar**, **Oszczędność** oraz lista wycięć.
 4. **Pasek zapisu:** tryb zapisu, opcja usunięcia oryginału i przycisk **Zapisz jako CUT_…**.
    Pod nim jest wiersz z komunikatami.
 
@@ -143,6 +143,8 @@ Przycisk **Resetuj** (↻) usuwa wszystkie przycięcia i wycięcia naraz.
 - Kafelek **Długość wyniku** pokazuje, ile będzie trwał zapisany film.
 - Kafelek **Szacowany rozmiar** pokazuje przybliżony rozmiar zapisanego pliku i jego procent względem
   oryginału (więcej w punkcie [Szacowany rozmiar](#szacowany-rozmiar)).
+- Kafelek **Oszczędność** pokazuje, ile miejsca na dysku zyskasz względem oryginału, np.
+  `≈ 11 MB (34%)` (na zielono). Jeśli wynik byłby większy od oryginału, pokazuje `brak (+… MB)` na żółto.
 
 ### Klatki kluczowe
 
@@ -175,7 +177,8 @@ Koniec fragmentu (prawy uchwyt i początek wycięcia) jest w obu trybach dokład
 | **O** | ustaw koniec w miejscu wskaźnika |
 | **X** | dodaj wycięcie od miejsca wskaźnika |
 | **Delete** | usuń zaznaczone wycięcie |
-| **Esc** / **Ctrl + W** | zamknij wczytany film (jeśli są zaznaczone cięcia, program najpierw zapyta) |
+| **Esc** | zamknij wczytany film od razu, bez pytania (zaznaczone cięcia przepadają) |
+| **Ctrl + W** | zamknij wczytany film (jeśli są zaznaczone cięcia, program najpierw zapyta) |
 
 ### Zapisywanie
 

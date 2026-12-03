@@ -74,6 +74,8 @@ public class FilmKrakerApp extends Application {
     private final Label statOut = new Label("–");
     private final Label statSize = new Label("–");
     private final Tooltip statSizeTip = new Tooltip();
+    private final Label statSaved = new Label("–");
+    private final Tooltip statSavedTip = new Tooltip();
     private long fileSize;
     private Path preciseRateFile;
     private Double preciseRate;
@@ -171,9 +173,9 @@ public class FilmKrakerApp extends Application {
         fileMeta.getStyleClass().add("file-meta");
         closeFileButton.setGraphic(Icons.icon(Icons.CLOSE, 9));
         closeFileButton.getStyleClass().add("file-close");
-        closeFileButton.setTooltip(new Tooltip("Zamknij film (Esc lub Ctrl+W)"));
+        closeFileButton.setTooltip(new Tooltip("Zamknij film (Ctrl+W)\nEsc zamyka od razu, bez pytania"));
         closeFileButton.setFocusTraversable(false);
-        closeFileButton.setOnAction(e -> closeFile());
+        closeFileButton.setOnAction(e -> closeFile(true));
         closeFileButton.disableProperty().bind(busy);
         closeFileButton.setVisible(false);
         closeFileButton.managedProperty().bind(closeFileButton.visibleProperty());
@@ -262,9 +264,12 @@ public class FilmKrakerApp extends Application {
                 stat("Zakres", statRange, false),
                 stat("Wycięcia", statCuts, false),
                 stat("Długość wyniku", statOut, true),
-                stat("Szacowany rozmiar", statSize, false));
+                stat("Szacowany rozmiar", statSize, false),
+                stat("Oszczędność", statSaved, false));
         statSizeTip.setShowDelay(javafx.util.Duration.millis(300));
         Tooltip.install(statSize.getParent(), statSizeTip);
+        statSavedTip.setShowDelay(javafx.util.Duration.millis(300));
+        Tooltip.install(statSaved.getParent(), statSavedTip);
         stats.setAlignment(Pos.CENTER_LEFT);
         stats.setMinWidth(Region.USE_PREF_SIZE);
         cutChips.setAlignment(Pos.CENTER_LEFT);
@@ -436,10 +441,14 @@ public class FilmKrakerApp extends Application {
                 || model.getTrimEnd() < d - 0.0005;
     }
 
-    /** Zamyka (odmontowuje) wczytany film i przywraca ekran startowy. */
-    private void closeFile() {
+    /**
+     * Zamyka (odmontowuje) wczytany film i przywraca ekran startowy.
+     *
+     * @param ask czy pytać o potwierdzenie, gdy są zaznaczone przycięcia lub wycięcia
+     */
+    private void closeFile(boolean ask) {
         if (busy.get() || currentFile == null) return;
-        if (hasEdits()) {
+        if (ask && hasEdits()) {
             ButtonType close = new ButtonType("Zamknij film", ButtonBar.ButtonData.OK_DONE);
             ButtonType keep = new ButtonType("Anuluj", ButtonBar.ButtonData.CANCEL_CLOSE);
             Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
@@ -604,6 +613,7 @@ public class FilmKrakerApp extends Application {
             statCuts.setText("0");
             statOut.setText("–");
             statSize.setText("–");
+            setSavings(null);
             cutChips.getChildren().clear();
             return;
         }
@@ -641,6 +651,7 @@ public class FilmKrakerApp extends Application {
         if (keep.isEmpty() || d <= 0 || fileSize <= 0) {
             statSize.setText(keep.isEmpty() ? "0 B" : "–");
             statSizeTip.setText("");
+            setSavings(keep.isEmpty() && fileSize > 0 ? 0.0 : null);
             return;
         }
         if (modeBox.getValue() == Exporter.Mode.FAST) {
@@ -658,6 +669,7 @@ public class FilmKrakerApp extends Application {
                     ? packetBytes * 1.003 + 4096          // + nagłówki kontenera MP4 (ok. 0,3%)
                     : fileSize * Math.min(1.0, effective / d);
             statSize.setText("≈ " + formatBytes((long) bytes) + "  (" + percent(bytes) + ")");
+            setSavings(bytes);
             statSizeTip.setText((packetIndex != null && kfKnown
                     ? "Tryb Szybki kopiuje dane bez zmian – policzono rzeczywisty rozmiar zachowanych fragmentów."
                     : "Tryb Szybki kopiuje dane bez zmian – szacunek proporcjonalny do długości.")
@@ -670,14 +682,45 @@ public class FilmKrakerApp extends Application {
             if (file != null && file.equals(preciseRateFile) && preciseRate != null) {
                 double bytes = preciseRate * outDuration;
                 statSize.setText("≈ " + formatBytes((long) bytes) + "  (" + percent(bytes) + ")");
+                setSavings(bytes);
                 statSizeTip.setText("Tryb Dokładny koduje film od nowa – rozmiar oszacowano na podstawie"
                         + "\nkilku zakodowanych próbek. Rzeczywisty wynik może się różnić o kilkanaście procent."
                         + "\nOryginał: " + formatBytes(fileSize) + ".");
             } else {
                 statSize.setText("obliczanie…");
+                statSaved.setText("obliczanie…");
+                statSaved.getStyleClass().removeAll("saved-plus", "saved-minus");
+                statSavedTip.setText("");
                 statSizeTip.setText("Kodowanie krótkich próbek, żeby oszacować rozmiar w trybie Dokładnym…");
                 estimatePreciseRate();
             }
+        }
+    }
+
+    /**
+     * Pokazuje, ile miejsca zaoszczędzi zapis względem oryginału.
+     *
+     * @param outBytes szacowany rozmiar wyniku albo {@code null}, gdy nieznany
+     */
+    private void setSavings(Double outBytes) {
+        statSaved.getStyleClass().removeAll("saved-plus", "saved-minus");
+        if (outBytes == null || fileSize <= 0) {
+            statSaved.setText("–");
+            statSavedTip.setText("");
+            return;
+        }
+        double saved = fileSize - outBytes;
+        if (saved >= 0) {
+            statSaved.setText("≈ " + formatBytes((long) saved) + "  (" + percent(saved) + ")");
+            statSaved.getStyleClass().add("saved-plus");
+            statSavedTip.setText("Tyle miejsca zwolni się na dysku, jeśli zachowasz tylko przycięty plik"
+                    + "\n(np. z opcją usunięcia oryginału). Oryginał: " + formatBytes(fileSize) + ".");
+        } else {
+            statSaved.setText("brak  (+" + formatBytes((long) -saved) + ")");
+            statSaved.getStyleClass().add("saved-minus");
+            statSavedTip.setText("Przycięty plik będzie większy od oryginału o ok. " + formatBytes((long) -saved) + "."
+                    + "\nW trybie Szybkim zwykle przez powtórzone fragmenty przy rzadkich klatkach kluczowych,"
+                    + "\nw Dokładnym – przez kodowanie w wysokiej jakości.");
         }
     }
 
@@ -700,6 +743,7 @@ public class FilmKrakerApp extends Application {
                 preciseRate = result;
                 if (result == null) {
                     statSize.setText("nieznany");
+                    setSavings(null);
                     statSizeTip.setText("Nie udało się oszacować rozmiaru w trybie Dokładnym.");
                 } else {
                     refreshSummary();
@@ -772,11 +816,11 @@ public class FilmKrakerApp extends Application {
 
     private void onKey(KeyEvent e) {
         if (busy.get() || modeBox.isShowing()) return;
-        if (e.getCode() == KeyCode.ESCAPE && !e.isShortcutDown() && !e.isShiftDown() && !e.isAltDown()
-                || e.getCode() == KeyCode.W && e.isShortcutDown()) {
+        boolean esc = e.getCode() == KeyCode.ESCAPE && !e.isShortcutDown() && !e.isShiftDown() && !e.isAltDown();
+        if (esc || e.getCode() == KeyCode.W && e.isShortcutDown()) {
             if (currentFile != null && !timeline.isDragging()) {
                 e.consume();
-                closeFile();
+                closeFile(!esc); // Esc zamyka od razu, bez pytania
             }
             return;
         }

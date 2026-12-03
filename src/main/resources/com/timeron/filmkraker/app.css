@@ -332,6 +332,14 @@
     -fx-font-weight: bold;
 }
 
+.stat-value.saved-plus {
+    -fx-text-fill: #34d399;
+}
+
+.stat-value.saved-minus {
+    -fx-text-fill: #fbbf24;
+}
+
 .chip {
     -fx-background-color: -c-danger-soft;
     -fx-background-radius: 999;
