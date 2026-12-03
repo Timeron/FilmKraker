@@ -13,6 +13,7 @@ import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
@@ -65,6 +66,7 @@ public class FilmKrakerApp extends Application {
 
     private final Label fileLabel = new Label("Nie wybrano pliku");
     private final Label fileMeta = new Label();
+    private final Button closeFileButton = new Button();
     private final Label timeCurrent = new Label("00:00.000");
     private final Label timeTotal = new Label("/ 00:00.000");
     private final Label statRange = new Label("–");
@@ -167,7 +169,15 @@ public class FilmKrakerApp extends Application {
         fileLabel.getStyleClass().add("file-name");
         fileLabel.setTooltip(new Tooltip("Otwórz plik przyciskiem lub przeciągnij go na okno"));
         fileMeta.getStyleClass().add("file-meta");
-        HBox filePill = new HBox(10, Icons.icon(Icons.FILM, 13), fileLabel, fileMeta);
+        closeFileButton.setGraphic(Icons.icon(Icons.CLOSE, 9));
+        closeFileButton.getStyleClass().add("file-close");
+        closeFileButton.setTooltip(new Tooltip("Zamknij film (Esc lub Ctrl+W)"));
+        closeFileButton.setFocusTraversable(false);
+        closeFileButton.setOnAction(e -> closeFile());
+        closeFileButton.disableProperty().bind(busy);
+        closeFileButton.setVisible(false);
+        closeFileButton.managedProperty().bind(closeFileButton.visibleProperty());
+        HBox filePill = new HBox(10, Icons.icon(Icons.FILM, 13), fileLabel, fileMeta, closeFileButton);
         filePill.setAlignment(Pos.CENTER_LEFT);
         filePill.getStyleClass().add("file-pill");
         filePill.setMinWidth(0);
@@ -262,7 +272,7 @@ public class FilmKrakerApp extends Application {
         HBox summary = new HBox(16, stats, cutChips);
         summary.setAlignment(Pos.CENTER_LEFT);
 
-        Label hints = new Label("Spacja  odtwórz/pauza   ·   ← →  ±0,1 s  (Shift ±1 s, Ctrl ±5 s)   ·   I / O  początek / koniec   ·   X  wytnij   ·   Delete  usuń zaznaczone wycięcie");
+        Label hints = new Label("Spacja  odtwórz/pauza   ·   ← →  ±0,1 s  (Shift ±1 s, Ctrl ±5 s)   ·   I / O  początek / koniec   ·   X  wytnij   ·   Delete  usuń zaznaczone wycięcie   ·   Esc / Ctrl+W  zamknij film");
         hints.getStyleClass().add("hints");
 
         VBox card = new VBox(12, transport, timeline, summary, hints);
@@ -412,8 +422,57 @@ public class FilmKrakerApp extends Application {
             fileSize = 0;
         }
         timeline.setKeyframes(null);
+        closeFileButton.setVisible(true);
         setStatus("Wczytywanie…", false);
         preview.load(path);
+    }
+
+    /** Czy użytkownik zmienił zaznaczenie (przycięcie lub wycięcia) otwartego filmu. */
+    private boolean hasEdits() {
+        double d = model.getDuration();
+        if (d <= 0) return false;
+        return !model.getCuts().isEmpty()
+                || model.getTrimStart() > 0.0005
+                || model.getTrimEnd() < d - 0.0005;
+    }
+
+    /** Zamyka (odmontowuje) wczytany film i przywraca ekran startowy. */
+    private void closeFile() {
+        if (busy.get() || currentFile == null) return;
+        if (hasEdits()) {
+            ButtonType close = new ButtonType("Zamknij film", ButtonBar.ButtonData.OK_DONE);
+            ButtonType keep = new ButtonType("Anuluj", ButtonBar.ButtonData.CANCEL_CLOSE);
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                    "Zaznaczone przycięcia i wycięcia zostaną utracone.", close, keep);
+            confirm.setHeaderText("Zamknąć film " + currentFile.getFileName() + "?");
+            styled(confirm);
+            if (confirm.showAndWait().orElse(keep) != close) return;
+        }
+        Path closed = currentFile;
+        preview.clear();
+        currentFile = null;
+        loaded.set(false);
+        model.getCuts().clear();
+        model.reset(0);
+        timeline.selectedCutProperty().set(null);
+        fileLabel.setText("Nie wybrano pliku");
+        fileLabel.getTooltip().setText("Otwórz plik przyciskiem lub przeciągnij go na okno");
+        fileMeta.setText("");
+        closeFileButton.setVisible(false);
+        stage.setTitle(AppInfo.title());
+        saveButton.setText("Zapisz");
+        keyframesFile = null;
+        keyframesCache = null;
+        packetIndex = null;
+        keyframesLoading = false;
+        keyframesAnnounce = false;
+        preciseRateFile = null;
+        preciseRate = null;
+        preciseEstimating = false;
+        fileSize = 0;
+        timeline.setKeyframes(null);
+        refreshSummary();
+        setStatus("Zamknięto " + closed.getFileName() + ". Przeciągnij nowy film na okno lub użyj przycisku Otwórz film.", false);
     }
 
     /**
@@ -712,8 +771,16 @@ public class FilmKrakerApp extends Application {
     // ------------------------------------------------------------------ klawiatura
 
     private void onKey(KeyEvent e) {
-        if (!loaded.get() || busy.get()) return;
-        if (modeBox.isShowing()) return;
+        if (busy.get() || modeBox.isShowing()) return;
+        if (e.getCode() == KeyCode.ESCAPE && !e.isShortcutDown() && !e.isShiftDown() && !e.isAltDown()
+                || e.getCode() == KeyCode.W && e.isShortcutDown()) {
+            if (currentFile != null && !timeline.isDragging()) {
+                e.consume();
+                closeFile();
+            }
+            return;
+        }
+        if (!loaded.get()) return;
         double step = e.isShiftDown() ? 1 : e.isShortcutDown() ? 5 : 0.1;
         switch (e.getCode()) {
             case SPACE -> togglePlay();

@@ -82,6 +82,26 @@
     -fx-font-weight: bold;
 }
 
+.file-pill .file-close {
+    -fx-background-color: transparent;
+    -fx-background-radius: 999;
+    -fx-border-color: transparent;
+    -fx-padding: 0;
+    -fx-min-width: 20px;
+    -fx-min-height: 20px;
+    -fx-pref-width: 20px;
+    -fx-pref-height: 20px;
+    -fx-max-width: 20px;
+    -fx-max-height: 20px;
+    -fx-cursor: hand;
+    -icon-color: -c-muted;
+}
+
+.file-pill .file-close:hover {
+    -fx-background-color: #f2556b55;
+    -icon-color: -c-text;
+}
+
 .file-meta {
     -fx-text-fill: -c-muted;
     -fx-font-family: "Cascadia Mono", "Consolas", monospace;

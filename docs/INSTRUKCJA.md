@@ -71,7 +71,8 @@ Obsługiwane pliki to `.mp4`, a także `.m4v` i `.mov`. Wynik zawsze jest zapisy
 
 Od góry:
 
-1. **Pasek górny:** nazwa, długość i rozmiar otwartego filmu oraz przycisk **Otwórz film**.
+1. **Pasek górny:** nazwa, długość i rozmiar otwartego filmu, przycisk **✕** zamykający film
+   oraz przycisk **Otwórz film**.
 2. **Podgląd:** obraz filmu w miejscu wskaźnika odtwarzania.
 3. **Panel edycji:**
    - przycisk ▶ (odtwórz/pauza) i aktualny czas,
@@ -174,6 +175,7 @@ Koniec fragmentu (prawy uchwyt i początek wycięcia) jest w obu trybach dokład
 | **O** | ustaw koniec w miejscu wskaźnika |
 | **X** | dodaj wycięcie od miejsca wskaźnika |
 | **Delete** | usuń zaznaczone wycięcie |
+| **Esc** / **Ctrl + W** | zamknij wczytany film (jeśli są zaznaczone cięcia, program najpierw zapyta) |
 
 ### Zapisywanie
 
