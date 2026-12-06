@@ -46,7 +46,7 @@ Przy pierwszym uruchomieniu:
 - Windows może pokazać okno **„System Windows ochronił ten komputer”**, bo aplikacja nie ma
   podpisu cyfrowego. Kliknij **Więcej informacji** → **Uruchom mimo to**. Komunikat pojawia się tylko raz.
 - Start trwa kilka sekund dłużej, bo FFmpeg jest wtedy rozpakowywany do
-  `%USERPROFILE%\.javacpp\cache`. Kolejne uruchomienia są szybsze.
+  `%LOCALAPPDATA%\FilmKraker`. Kolejne uruchomienia są szybsze.
 
 ### Sposoby otwierania filmu
 
@@ -351,6 +351,20 @@ Wersja **nie** jest podbijana, gdy:
 | trwa merge, rebase albo cherry-pick | żeby nie podbijać wersji przy przepisywaniu historii |
 | `set SKIP_VERSION_BUMP=1` (cmd) lub `SKIP_VERSION_BUMP=1 git commit …` (bash) | jednorazowe pominięcie |
 | `git commit --no-verify` | git pomija wtedy wszystkie hooki; przydatne np. przy `git commit --amend`, żeby nie podbić wersji drugi raz |
+| do commita nic nie dodano | git i tak nie utworzy commita |
+
+#### Historia zmian (release notes)
+
+Zmiany w kolejnych wersjach opisuje plik [`RELEASE_NOTES.md`](../RELEASE_NOTES.md). Trafia on także
+do paczki ZIP. Przy każdej zmianie w aplikacji:
+
+1. Dopisz opis zmian w sekcji `## [Niewydane]` na górze listy (jeśli jej nie ma, dodaj ją), w kategoriach
+   **Dodano**, **Zmieniono**, **Poprawiono**, **Usunięto**.
+2. Zrób commit razem z tym plikiem. Hook zamieni nagłówek `## [Niewydane]` na
+   `## [<nowa wersja>] - <data>`, więc numer w historii zawsze zgadza się z wersją aplikacji.
+
+Jeśli commit zmienia kod w `src/`, a w `RELEASE_NOTES.md` brakuje sekcji `## [Niewydane]`, hook wypisze
+przypomnienie, ale commita nie zablokuje.
 
 ### Budowanie samego folderu z `.exe` (bez ZIP)
 

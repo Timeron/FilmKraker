@@ -49,13 +49,71 @@ public final class Ffmpeg {
         }
     }
 
+    /** Katalog zasobów z programami FFmpeg w jarze platformy (bytedeco, wersja GPL). */
+    private static final String BUNDLE_DIR = "org/bytedeco/ffmpeg/windows-x86_64-gpl/";
+
+    private static Path bundleDir;
+
+    /**
+     * Wypakowuje ffmpeg.exe, ffprobe.exe i potrzebne im biblioteki DLL z jara do
+     * %LOCALAPPDATA%\FilmKraker\&lt;nazwa jara&gt;\ (tylko przy pierwszym uruchomieniu lub zmianie wersji).
+     * <p>
+     * Programy są uruchamiane jako osobne procesy, więc - w przeciwieństwie do {@code Loader.load()} z javacpp -
+     * nie ładujemy ok. 100 MB bibliotek FFmpeg (i ich wrapperów JNI) do pamięci aplikacji.
+     */
+    private static synchronized Path extractBundle() throws IOException {
+        if (bundleDir != null) return bundleDir;
+        java.net.URL url = Ffmpeg.class.getClassLoader().getResource(BUNDLE_DIR + "ffmpeg.exe");
+        if (url == null) throw new IOException("brak " + BUNDLE_DIR + "ffmpeg.exe w classpath");
+        java.net.JarURLConnection conn = (java.net.JarURLConnection) url.openConnection();
+        conn.setUseCaches(false);
+        try (java.util.jar.JarFile jar = conn.getJarFile()) {
+            String jarName = Path.of(jar.getName()).getFileName().toString().replaceFirst("\\.jar$", "");
+            String base = System.getenv("LOCALAPPDATA");
+            Path dir = (base != null ? Path.of(base) : Path.of(System.getProperty("user.home"), "AppData", "Local"))
+                    .resolve("FilmKraker").resolve(jarName);
+            Files.createDirectories(dir);
+            var entries = jar.entries();
+            while (entries.hasMoreElements()) {
+                java.util.jar.JarEntry e = entries.nextElement();
+                String name = e.getName();
+                if (e.isDirectory() || !name.startsWith(BUNDLE_DIR)) continue;
+                String file = name.substring(BUNDLE_DIR.length());
+                if (file.contains("/") || file.startsWith("jni")) continue; // wrappery JNI są zbędne
+                Path target = dir.resolve(file);
+                if (Files.isRegularFile(target) && Files.size(target) == e.getSize()) continue;
+                Path tmp = dir.resolve(file + "." + ProcessHandle.current().pid() + ".tmp"); // 2 instancje naraz
+                try (var in = jar.getInputStream(e)) {
+                    Files.copy(in, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                }
+                Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                        java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            }
+            bundleDir = dir;
+            return dir;
+        }
+    }
+
+    /** Ścieżka do wbudowanego programu (ffmpeg.exe / ffprobe.exe) albo null. */
+    private static String bundled(String exe) throws IOException {
+        Path p = extractBundle().resolve(exe);
+        return Files.isRegularFile(p) ? p.toString() : null;
+    }
+
     private static String locate() {
         Throwable bundledError = null;
         try {
+            String path = bundled("ffmpeg.exe");
+            if (path != null) return path;
+        } catch (Throwable t) {
+            bundledError = t;
+        }
+        try {
+            // zapasowo: dotychczasowy mechanizm javacpp (ładuje biblioteki do procesu)
             String path = Loader.load(org.bytedeco.ffmpeg.ffmpeg.class);
             if (path != null && Files.isRegularFile(Path.of(path))) return path;
         } catch (Throwable t) {
-            bundledError = t;
+            if (bundledError == null) bundledError = t;
         }
         // Zapasowo: ffmpeg.exe obok aplikacji albo w PATH
         String appPath = System.getProperty("jpackage.app-path");
@@ -108,6 +166,11 @@ public final class Ffmpeg {
     }
 
     private static String locateProbe() {
+        try {
+            String path = bundled("ffprobe.exe");
+            if (path != null) return path;
+        } catch (Throwable ignored) {
+        }
         try {
             String path = Loader.load(org.bytedeco.ffmpeg.ffprobe.class);
             if (path != null && Files.isRegularFile(Path.of(path))) return path;

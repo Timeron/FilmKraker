@@ -6,7 +6,7 @@
 
     <groupId>com.timeron</groupId>
     <artifactId>FilmKraker</artifactId>
-    <version>1.0.9</version>
+    <version>1.0.10</version>
     <name>FilmKraker</name>
 
     <properties>
@@ -190,6 +190,19 @@
                                         <argument>-Dfile.encoding=UTF-8</argument>
                                         <argument>--java-options</argument>
                                         <argument>--enable-native-access=ALL-UNNAMED</argument>
+                                        <!-- Pamięć: aplikacja ma ok. 15 MB żywych danych, więc zamiast G1 (który
+                                             rezerwuje setki MB) używamy prostego SerialGC z małą stertą startową,
+                                             oddającą pamięć po zwolnieniu. Pauzy w trakcie odtwarzania < 3 ms. -->
+                                        <argument>--java-options</argument>
+                                        <argument>-XX:+UseSerialGC</argument>
+                                        <argument>--java-options</argument>
+                                        <argument>-Xms64m</argument>
+                                        <argument>--java-options</argument>
+                                        <argument>-XX:MetaspaceSize=64m</argument>
+                                        <argument>--java-options</argument>
+                                        <argument>-XX:MinHeapFreeRatio=10</argument>
+                                        <argument>--java-options</argument>
+                                        <argument>-XX:MaxHeapFreeRatio=40</argument>
                                         <argument>--dest</argument>
                                         <argument>${project.build.directory}/dist</argument>
                                     </arguments>

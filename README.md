@@ -8,6 +8,8 @@ wycinanie fragmentów ze środka, podgląd stopklatek i zapis do `CUT_<nazwa>.mp
 📖 **Pełna instrukcja: [docs/INSTRUKCJA.md](docs/INSTRUKCJA.md)**. Opisuje obsługę, uruchamianie,
 tworzenie paczki ZIP i rozwiązywanie problemów.
 
+📝 **Historia zmian: [RELEASE_NOTES.md](RELEASE_NOTES.md)**.
+
 ## Szybki start
 
 | Cel | Polecenie / działanie |
@@ -18,6 +20,7 @@ tworzenie paczki ZIP i rozwiązywanie problemów.
 | Uruchomienie z kodu | `mvnw javafx:run` albo klasa `com.timeron.filmkraker.Launcher` w IDE |
 | Testy | `mvnw test` |
 | Włączenie automatycznego podbijania wersji (raz po `git clone`) | `git config core.hooksPath .githooks` |
+| Opis zmian do najbliższej wersji | sekcja `## [Niewydane]` w `RELEASE_NOTES.md` (hook nada jej numer przy commicie) |
 
 Do budowania potrzebny jest JDK 22+. Na komputerze docelowym nie trzeba niczego instalować
 (Windows 10/11 64-bit).

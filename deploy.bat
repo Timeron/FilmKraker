@@ -77,6 +77,7 @@ if not exist "%DIST%\%APP%.exe" (
     goto :fail
 )
 if exist "src\dist\CZYTAJ.txt" copy /y "src\dist\CZYTAJ.txt" "%DIST%\CZYTAJ.txt" >nul
+if exist "RELEASE_NOTES.md" copy /y "RELEASE_NOTES.md" "%DIST%\RELEASE_NOTES.md" >nul
 
 echo.
 echo === [5/5] Pakowanie do ZIP ===

@@ -18,7 +18,7 @@ Uwagi
   "System Windows ochronił ten komputer". Kliknij "Więcej informacji",
   a potem "Uruchom mimo to".
 - Pierwsze uruchomienie trwa kilka sekund dłużej, bo FFmpeg jest wtedy
-  rozpakowywany do folderu %USERPROFILE%\.javacpp\cache.
+  rozpakowywany do folderu %LOCALAPPDATA%\FilmKraker.
 - W wersjach Windows "N" (bez Windows Media Player) zamiast odtwarzania
   widać podgląd stopklatek. Przycinanie i zapis działają normalnie.
   Odtwarzanie włączysz, instalując "Media Feature Pack"

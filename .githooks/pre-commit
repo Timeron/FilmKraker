@@ -6,6 +6,9 @@
 # i dodaje tę zmianę do commita. Inne niezatwierdzone zmiany w pom.xml
 # NIE są dodawane do commita.
 #
+# Dodatkowo nagłówek "## [Niewydane]" w RELEASE_NOTES.md zamienia na
+# "## [<nowa wersja>] - <data>" (także w commicie).
+#
 # Wersja NIE jest podbijana, gdy:
 #  - wersja w pom.xml w tym commicie została już zmieniona ręcznie
 #    (np. przejście na 1.1.0 albo 2.0.0),
@@ -27,11 +30,35 @@ done
 # pierwszy commit w repozytorium - nie ma z czym porównać
 git rev-parse --verify -q HEAD >/dev/null || exit 0
 
+# nic nie jest dodane do commita (git i tak go nie utworzy) - nie podbijamy wersji
+git diff --cached --quiet && exit 0
+
 # wersja projektu: linia "<version>X.Y.Z</version>" z wcięciem 4 spacji (bezpośrednio w <project>)
 VERSION_RE='^    <version>\([0-9][0-9]*\)\.\([0-9][0-9]*\)\.\([0-9][0-9]*\)</version>'
 
 extract() {
     sed -n "s#${VERSION_RE}.*#\1.\2.\3#p" | head -n 1
+}
+
+# Historia zmian: sekcja "## [Niewydane]" w RELEASE_NOTES.md (w indeksie) dostaje numer
+# nowej wersji i dzisiejszą datę. Gdy jej brak, a commit zmienia kod - tylko przypomnienie.
+NOTES=RELEASE_NOTES.md
+label_notes() {
+    git cat-file -e ":$NOTES" 2>/dev/null || return 0
+    if git show ":$NOTES" | grep -q '^## \[Niewydane\]'; then
+        # zamieniamy sam nagłówek (bez ".*"), żeby zachować ewentualne CRLF w pliku roboczym
+        NREPL="0,/^## \[Niewydane\]/s//## [$1] - $(date +%Y-%m-%d)/"
+        NMODE=$(git ls-files -s "$NOTES" | cut -d' ' -f1)
+        NBLOB=$(git show ":$NOTES" | sed "$NREPL" | git hash-object -w --stdin) || return 1
+        git update-index --cacheinfo "${NMODE:-100644},$NBLOB,$NOTES" || return 1
+        if [ -f "$NOTES" ]; then
+            sed -i "$NREPL" "$NOTES" || return 1
+        fi
+        echo "pre-commit: $NOTES - sekcja [Niewydane] opisana jako wersja $1"
+    elif git diff --cached --name-only | grep -q '^src/'; then
+        echo "pre-commit: UWAGA - commit zmienia src/, a $NOTES nie ma sekcji '## [Niewydane]' z opisem zmian." >&2
+    fi
+    return 0
 }
 
 HEAD_VERSION=$(git show HEAD:pom.xml 2>/dev/null | extract)
@@ -42,8 +69,11 @@ if [ -z "$HEAD_VERSION" ] || [ -z "$STAGED_VERSION" ]; then
     exit 0
 fi
 
-# wersja zmieniona ręcznie w tym commicie - zostawiamy ją
-[ "$HEAD_VERSION" != "$STAGED_VERSION" ] && exit 0
+# wersja zmieniona ręcznie w tym commicie - zostawiamy ją (ale opisujemy historię zmian)
+if [ "$HEAD_VERSION" != "$STAGED_VERSION" ]; then
+    label_notes "$STAGED_VERSION" || exit 1
+    exit 0
+fi
 
 MAJOR=$(echo "$HEAD_VERSION" | cut -d. -f1)
 MINOR=$(echo "$HEAD_VERSION" | cut -d. -f2)
@@ -64,4 +94,5 @@ if [ -f pom.xml ]; then
 fi
 
 echo "pre-commit: wersja $HEAD_VERSION -> $NEW_VERSION"
+label_notes "$NEW_VERSION" || exit 1
 exit 0
