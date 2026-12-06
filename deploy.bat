@@ -6,6 +6,7 @@ rem  FilmKraker - budowanie paczki ZIP do dystrybucji
 rem
 rem  Wynik: release\FilmKraker-<wersja>-windows-x64.zip
 rem         (w srodku folder FilmKraker\ z FilmKraker.exe, wlasna Java i FFmpeg)
+rem         + kopia w C:\__Programowanie\__Projekty\__Releases (zmienna RELEASES_DIR)
 rem
 rem  Wymagania na komputerze budujacym: JDK 22 lub nowszy (z narzedziem jpackage).
 rem  Na komputerze docelowym nie trzeba niczego instalowac.
@@ -16,6 +17,8 @@ cd /d "%~dp0"
 set "APP=FilmKraker"
 set "DIST=target\dist\%APP%"
 set "RELEASE=release"
+rem Wspolny folder z wydaniami wszystkich projektow (mozna nadpisac zmienna RELEASES_DIR)
+if not defined RELEASES_DIR set "RELEASES_DIR=C:\__Programowanie\__Projekty\__Releases"
 
 echo.
 echo === [1/5] Sprawdzanie JDK ===
@@ -99,9 +102,20 @@ for %%f in ("%ZIP%") do set "ZIP_SIZE=%%~zf"
 set /a ZIP_MB=ZIP_SIZE / 1048576
 
 echo.
+echo === Kopiowanie do folderu wydan: %RELEASES_DIR% ===
+if not exist "%RELEASES_DIR%" mkdir "%RELEASES_DIR%"
+copy /y "%ZIP%" "%RELEASES_DIR%\" >nul
+if errorlevel 1 (
+    echo BLAD: Nie udalo sie skopiowac paczki do %RELEASES_DIR%.
+    goto :fail
+)
+for %%f in ("%ZIP%") do set "ZIP_NAME=%%~nxf"
+
+echo.
 echo ============================================================================
 echo  GOTOWE
 echo  Paczka:  %CD%\%ZIP%  (%ZIP_MB% MB)
+echo  Kopia:   %RELEASES_DIR%\%ZIP_NAME%
 echo  W srodku folder %APP%\ - rozpakuj go w dowolnym miejscu
 echo  i uruchom %APP%.exe (Windows 10/11, 64-bit, bez instalacji).
 echo ============================================================================

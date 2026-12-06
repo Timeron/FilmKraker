@@ -6,7 +6,7 @@
 
     <groupId>com.timeron</groupId>
     <artifactId>FilmKraker</artifactId>
-    <version>1.0.6</version>
+    <version>1.0.7</version>
     <name>FilmKraker</name>
 
     <properties>
@@ -176,6 +176,8 @@
                                         <argument>${project.version}</argument>
                                         <argument>--vendor</argument>
                                         <argument>Timeron</argument>
+                                        <argument>--icon</argument>
+                                        <argument>${project.basedir}/src/main/jpackage/FilmKraker.ico</argument>
                                         <argument>--input</argument>
                                         <argument>${app.dir}</argument>
                                         <argument>--main-jar</argument>

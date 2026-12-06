@@ -281,13 +281,18 @@ Skrypt wykonuje kolejno:
 | 2/5 | odczytuje wersję aplikacji z `pom.xml` (`<version>`) |
 | 3/5 | zamyka uruchomiony FilmKraker, bo blokowałby pliki w `target\` |
 | 4/5 | `mvnw clean package -Pexe`: kompilacja, testy, `FilmKraker.exe` przez `jpackage` |
-| 5/5 | pakuje folder `target\dist\FilmKraker` do ZIP |
+| 5/5 | pakuje folder `target\dist\FilmKraker` do ZIP i kopiuje go do wspólnego folderu wydań |
 
 Wynik:
 
 ```
 release\FilmKraker-<wersja>-windows-x64.zip     (ok. 65 MB)
+C:\__Programowanie\__Projekty\__Releases\FilmKraker-<wersja>-windows-x64.zip   (kopia)
 ```
+
+Folder wydań można zmienić zmienną środowiskową `RELEASES_DIR`, np.
+`set RELEASES_DIR=D:\Wydania` przed uruchomieniem `deploy.bat`. Jeśli folder nie istnieje,
+skrypt go utworzy.
 
 Przy błędzie skrypt wypisuje jego powód, kończy się z kodem 1 i paczka nie powstaje.
 

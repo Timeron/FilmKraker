@@ -1,4 +1,4 @@
-# FilmKraker
+# <img src="docs/img/icon.png" width="40" align="top" alt=""> FilmKraker
 
 Przycinanie filmów MP4 w Windows (JavaFX + wbudowany FFmpeg): ucinanie początku i końca suwakami,
 wycinanie fragmentów ze środka, podgląd stopklatek i zapis do `CUT_<nazwa>.mp4`.
@@ -13,7 +13,7 @@ tworzenie paczki ZIP i rozwiązywanie problemów.
 | Cel | Polecenie / działanie |
 |---|---|
 | Uruchomienie gotowej aplikacji | rozpakuj `FilmKraker-<wersja>-windows-x64.zip` i uruchom `FilmKraker\FilmKraker.exe` |
-| Zbudowanie paczki ZIP | `deploy.bat` → `release\FilmKraker-<wersja>-windows-x64.zip` |
+| Zbudowanie paczki ZIP | `deploy.bat` → `release\FilmKraker-<wersja>-windows-x64.zip` (+ kopia w `C:\__Programowanie\__Projekty\__Releases`) |
 | Zbudowanie samego `.exe` | `mvnw clean package -Pexe` → `target\dist\FilmKraker\FilmKraker.exe` |
 | Uruchomienie z kodu | `mvnw javafx:run` albo klasa `com.timeron.filmkraker.Launcher` w IDE |
 | Testy | `mvnw test` |

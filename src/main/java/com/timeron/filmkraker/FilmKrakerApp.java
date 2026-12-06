@@ -140,6 +140,7 @@ public class FilmKrakerApp extends Application {
         wireModel();
 
         stage.setTitle(AppInfo.title());
+        stage.getIcons().setAll(appIcons());
         stage.setMinWidth(820);
         stage.setMinHeight(600);
         stage.setScene(scene);
@@ -1156,9 +1157,24 @@ public class FilmKrakerApp extends Application {
     }
 
     /** Ciemny motyw dla okien dialogowych. */
+    private static List<javafx.scene.image.Image> icons;
+
+    /** Ikona aplikacji w kilku rozmiarach (okno, pasek zadań, Alt+Tab). */
+    static List<javafx.scene.image.Image> appIcons() {
+        if (icons == null) {
+            icons = new java.util.ArrayList<>();
+            for (int s : new int[]{16, 24, 32, 48, 64, 128, 256}) {
+                var url = FilmKrakerApp.class.getResource("icon-" + s + ".png");
+                if (url != null) icons.add(new javafx.scene.image.Image(url.toExternalForm()));
+            }
+        }
+        return icons;
+    }
+
     private void styled(Alert a) {
         a.initOwner(stage);
         a.setTitle("FilmKraker");
+        if (a.getDialogPane().getScene().getWindow() instanceof Stage s) s.getIcons().setAll(appIcons());
         a.getDialogPane().getStylesheets().add(css());
         a.setOnShown(e -> Platform.runLater(() ->
                 WindowsTheme.darkTitleBar((Stage) a.getDialogPane().getScene().getWindow(), TITLE_BAR_RGB)));
