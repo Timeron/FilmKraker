@@ -58,8 +58,39 @@ public final class CutModel {
     private final ObservableList<Segment> cuts =
             FXCollections.observableArrayList(s -> new Observable[]{s.startProperty(), s.endProperty()});
 
+    /** Znaczniki (Ctrl+Spacja) - posortowane czasy w sekundach. Nie wpływają na zapis. */
+    private final ObservableList<Double> markers = FXCollections.observableArrayList();
+
+    public ObservableList<Double> getMarkers() { return markers; }
+
+    /**
+     * Dodaje znacznik w chwili t (z pominięciem duplikatów bliższych niż 10 ms).
+     *
+     * @return numer znacznika liczony od 1 albo -1, jeśli taki już istnieje
+     */
+    public int addMarker(double t) {
+        double v = clamp(t, 0, getDuration());
+        int i = 0;
+        while (i < markers.size() && markers.get(i) < v) i++;
+        if (i < markers.size() && Math.abs(markers.get(i) - v) < 0.01) return -1;
+        if (i > 0 && Math.abs(markers.get(i - 1) - v) < 0.01) return -1;
+        markers.add(i, v);
+        return i + 1;
+    }
+
+    /** Najbliższy znacznik ściśle przed (dir &lt; 0) lub po (dir &gt; 0) chwili t, albo null. */
+    public Double neighbourMarker(double t, int dir) {
+        Double best = null;
+        for (double m : markers) {
+            if (dir < 0 && m < t - 1e-3) best = m;
+            if (dir > 0 && m > t + 1e-3) return m;
+        }
+        return dir < 0 ? best : null;
+    }
+
     public void reset(double newDuration) {
         cuts.clear();
+        markers.clear();
         duration.set(Math.max(0, newDuration));
         trimStart.set(0);
         trimEnd.set(Math.max(0, newDuration));

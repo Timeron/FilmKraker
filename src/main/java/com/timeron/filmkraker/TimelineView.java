@@ -61,6 +61,10 @@ public final class TimelineView extends Region {
     private static final Color KEYFRAME_MARK = Color.rgb(255, 255, 255, 0.85);
     private static final Color OVERHANG = Color.rgb(251, 191, 36, 0.38);
     private static final Color OVERHANG_EDGE = Color.web("#fbbf24");
+    private static final Color MARKER = Color.web("#22d3ee");
+    private static final Color MARKER_LINE = Color.rgb(34, 211, 238, 0.75);
+    /** Odległość (px), z której uchwyty i wskaźnik "przyklejają się" do znacznika. */
+    private static final double MARKER_SNAP = 7;
 
     private enum Drag { NONE, PLAYHEAD, TRIM_START, TRIM_END, CUT_START, CUT_END, CUT_MOVE }
 
@@ -80,6 +84,9 @@ public final class TimelineView extends Region {
     private double dragGrab;
     private double dragTime;
     private Segment menuCut;
+    private final ContextMenu markerMenu = new ContextMenu();
+    private Double menuMarker;
+    private Double hoverMarker;
 
     public TimelineView(CutModel model) {
         this.model = model;
@@ -104,6 +111,13 @@ public final class TimelineView extends Region {
         remove.setOnAction(e -> model.getCuts().remove(menuCut));
         cutMenu.getItems().add(remove);
 
+        model.getMarkers().addListener(redraw);
+        MenuItem removeMarker = new MenuItem("Usuń ten znacznik");
+        removeMarker.setOnAction(e -> model.getMarkers().remove(menuMarker));
+        MenuItem removeAll = new MenuItem("Usuń wszystkie znaczniki");
+        removeAll.setOnAction(e -> model.getMarkers().clear());
+        markerMenu.getItems().addAll(removeMarker, removeAll);
+
         setOnMousePressed(this::pressed);
         setOnMouseDragged(this::dragged);
         setOnMouseReleased(this::released);
@@ -111,10 +125,19 @@ public final class TimelineView extends Region {
             Hit h = hit(e.getX(), e.getY());
             setCursor(cursorFor(h));
             setHover(h.kind());
+            Double m = markerNear(e.getX());
+            if (!java.util.Objects.equals(m, hoverMarker)) {
+                hoverMarker = m;
+                draw();
+            }
         });
         setOnMouseExited(e -> {
             setCursor(Cursor.DEFAULT);
             setHover(Drag.NONE);
+            if (hoverMarker != null) {
+                hoverMarker = null;
+                draw();
+            }
         });
     }
 
@@ -208,6 +231,21 @@ public final class TimelineView extends Region {
         return new Hit(Drag.PLAYHEAD, null);
     }
 
+    /** Znacznik najbliższy pozycji x (w promieniu MARKER_SNAP px) albo null. */
+    private Double markerNear(double x) {
+        if (model.getDuration() <= 0) return null;
+        Double best = null;
+        double bestDx = MARKER_SNAP;
+        for (double m : model.getMarkers()) {
+            double dx = Math.abs(xOf(m) - x);
+            if (dx <= bestDx) {
+                bestDx = dx;
+                best = m;
+            }
+        }
+        return best;
+    }
+
     private Hit edgeHit(Segment c, double x) {
         if (Math.abs(x - xOf(c.getStart())) <= EDGE_HIT) return new Hit(Drag.CUT_START, c);
         if (Math.abs(x - xOf(c.getEnd())) <= EDGE_HIT) return new Hit(Drag.CUT_END, c);
@@ -227,10 +265,15 @@ public final class TimelineView extends Region {
 
     private void pressed(MouseEvent e) {
         cutMenu.hide();
+        markerMenu.hide();
         Hit h = hit(e.getX(), e.getY());
         if (h.kind() == Drag.NONE) return;
         if (e.getButton() == MouseButton.SECONDARY) {
-            if (h.cut() != null) {
+            Double m = markerNear(e.getX());
+            if (m != null) {
+                menuMarker = m;
+                markerMenu.show(this, e.getScreenX(), e.getScreenY());
+            } else if (h.cut() != null) {
                 menuCut = h.cut();
                 selectedCut.set(h.cut());
                 cutMenu.show(this, e.getScreenX(), e.getScreenY());
@@ -275,6 +318,10 @@ public final class TimelineView extends Region {
 
     private void apply(double x) {
         double t = tOf(x);
+        if (drag != Drag.CUT_MOVE) {
+            Double m = markerNear(x); // przyklejanie do znaczników
+            if (m != null) t = m;
+        }
         double gap = model.minGap();
         double d = model.getDuration();
         switch (drag) {
@@ -370,7 +417,22 @@ public final class TimelineView extends Region {
         g.fillRect(xe, ty, tx + tw - xe, th);
 
         if (keyframes != null) drawKeyframes(g, tx, ty, tw, th);
+
+        // znaczniki: linia przez tor
+        g.setFill(MARKER_LINE);
+        for (double m : model.getMarkers()) {
+            g.fillRect(Math.round(xOf(m)) - 0.75, ty, 1.5, th);
+        }
         g.restore();
+
+        // znaczniki: chorągiewki nad torem
+        for (double m : model.getMarkers()) {
+            double xm = Math.round(xOf(m));
+            boolean hot = hoverMarker != null && hoverMarker == m;
+            double r = hot ? 6 : 4.5;
+            g.setFill(MARKER);
+            g.fillPolygon(new double[]{xm - r, xm + r, xm}, new double[]{ty - 3 - r * 1.4, ty - 3 - r * 1.4, ty - 1}, 3);
+        }
 
         // obrys zaznaczonego wycięcia
         Segment sel = selectedCut.get();
@@ -404,6 +466,9 @@ public final class TimelineView extends Region {
 
         if (drag != Drag.NONE) {
             label(g, xOf(dragTime), CutModel.fmt(dragTime));
+        } else if (hoverMarker != null) {
+            int n = model.getMarkers().indexOf(hoverMarker) + 1;
+            label(g, xOf(hoverMarker), "◆ " + n + "  " + CutModel.fmt(hoverMarker));
         }
     }
 

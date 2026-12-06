@@ -138,6 +138,9 @@ Przycisk **Resetuj** (↻) usuwa wszystkie przycięcia i wycięcia naraz.
 ### Podgląd i odtwarzanie
 
 - **▶ / Spacja:** odtwarzanie i pauza.
+- **Prędkość** (pole obok czasu): wybierz z listy `0.5x`, `1x`, `1.5x`, `2x`, `4x` albo wpisz
+  własną wartość od 0,1 do 8 (np. `3`, `2,5` lub `2.5x`) i naciśnij **Enter**. Klawisze **[** / **]**
+  zmieniają prędkość o krok, **\\** przywraca normalną. Prędkość dotyczy tylko podglądu, nie zapisu.
 - **Podgląd wyniku:** po włączeniu odtwarzanie pomija ucięty początek, koniec i wycięte fragmenty.
   Widzisz wtedy dokładnie to, co trafi do pliku.
 - Kafelek **Długość wyniku** pokazuje, ile będzie trwał zapisany film.
@@ -145,6 +148,20 @@ Przycisk **Resetuj** (↻) usuwa wszystkie przycięcia i wycięcia naraz.
   oryginału (więcej w punkcie [Szacowany rozmiar](#szacowany-rozmiar)).
 - Kafelek **Oszczędność** pokazuje, ile miejsca na dysku zyskasz względem oryginału, np.
   `≈ 11 MB (34%)` (na zielono). Jeśli wynik byłby większy od oryginału, pokazuje `brak (+… MB)` na żółto.
+
+### Znaczniki
+
+**Ctrl+Spacja** stawia na osi czasu znacznik (turkusowa chorągiewka) dokładnie w chwili naciśnięcia,
+także w trakcie odtwarzania. Dzięki temu możesz oglądać film, nawet przyspieszony, i zaznaczać
+miejsca do cięcia „w locie”.
+
+- **,** / **.** przenoszą wskaźnik do poprzedniego / następnego znacznika.
+- Uchwyty początku i końca, krawędzie wycięć i wskaźnik **przyklejają się** do znacznika, gdy
+  przeciągasz je w jego pobliżu. Łatwo więc ustawić cięcie dokładnie w zaznaczonym miejscu.
+- Najechanie na znacznik pokazuje jego numer i czas. Prawy przycisk myszy na znaczniku otwiera menu
+  **Usuń ten znacznik** / **Usuń wszystkie znaczniki**.
+- Znaczniki nie wpływają na zapisany plik. Przycisk **Resetuj** ich nie usuwa; znikają po zamknięciu
+  lub zmianie filmu.
 
 ### Klatki kluczowe
 
@@ -169,6 +186,9 @@ Koniec fragmentu (prawy uchwyt i początek wycięcia) jest w obu trybach dokład
 | Klawisz | Działanie |
 |---|---|
 | **Spacja** | odtwórz / pauza |
+| **Ctrl + Spacja** | postaw znacznik w bieżącej chwili (także w trakcie odtwarzania) |
+| **,** / **.** | skok do poprzedniego / następnego znacznika |
+| **[** / **]** / **\\** | wolniej / szybciej / normalna prędkość |
 | **←** / **→** | wskaźnik o 0,1 s w tył / w przód |
 | **Shift + ←/→** | o 1 s |
 | **Ctrl + ←/→** | o 5 s |

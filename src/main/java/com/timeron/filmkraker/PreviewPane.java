@@ -43,6 +43,7 @@ public final class PreviewPane extends StackPane {
 
     private MediaPlayer player;
     private Path file;
+    private double rate = 1.0;
     private boolean frameMode;
     private long generation;
 
@@ -160,6 +161,7 @@ public final class PreviewPane extends StackPane {
             Media media = new Media(path.toUri().toString());
             MediaPlayer p = new MediaPlayer(media);
             player = p;
+            p.setRate(rate);
             media.setOnError(() -> fallback(gen, media.getError()));
             p.setOnError(() -> fallback(gen, p.getError()));
             p.setOnReady(() -> {
@@ -272,6 +274,27 @@ public final class PreviewPane extends StackPane {
         player.seek(Duration.seconds(from));
         player.play();
         playing.set(true);
+    }
+
+    /** Najmniejsza i największa prędkość obsługiwana przez odtwarzacz JavaFX. */
+    public static final double MIN_RATE = 0.1, MAX_RATE = 8.0;
+
+    /** Prędkość odtwarzania (1 = normalna); działa także w trakcie odtwarzania. */
+    public void setRate(double r) {
+        rate = Math.max(MIN_RATE, Math.min(MAX_RATE, r));
+        if (player != null) player.setRate(rate);
+    }
+
+    /**
+     * Dokładna bieżąca pozycja odtwarzacza (s). W trakcie odtwarzania odczytywana wprost z odtwarzacza,
+     * a nie z ostatniego (nieco opóźnionego) powiadomienia o czasie.
+     */
+    public double currentTime(double fallback) {
+        if (player != null && playing.get()) {
+            double t = player.getCurrentTime().toSeconds();
+            if (!Double.isNaN(t)) return t;
+        }
+        return fallback;
     }
 
     /** Skok w trakcie odtwarzania (np. przeskoczenie wyciętego fragmentu). */

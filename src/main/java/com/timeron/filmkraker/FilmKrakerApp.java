@@ -95,6 +95,8 @@ public class FilmKrakerApp extends Application {
     private final FlowPane cutChips = new FlowPane(8, 8);
     private final Region playIcon = Icons.icon(Icons.PLAY, 16);
     private final Button playButton = new Button();
+    private final ComboBox<String> speedBox = new ComboBox<>();
+    private double speed = 1.0;
     private final ToggleButton resultPreview = new ToggleButton("Podgląd wyniku");
     private final ToggleButton keyframesToggle = new ToggleButton("Klatki kluczowe");
     private Path keyframesFile;
@@ -223,6 +225,30 @@ public class FilmKrakerApp extends Application {
         HBox time = new HBox(8, timeCurrent, timeTotal);
         time.setAlignment(Pos.BASELINE_LEFT);
 
+        // --- prędkość odtwarzania: lista lub własna wartość (0,1–8×)
+        speedBox.getItems().setAll("0.5x", "1x", "1.5x", "2x", "4x");
+        speedBox.setEditable(true);
+        speedBox.setValue("1x");
+        speedBox.setPrefWidth(92);
+        speedBox.getStyleClass().add("speed-box");
+        speedBox.setTooltip(new Tooltip("Prędkość odtwarzania – wybierz z listy albo wpisz własną (0,1–8)"
+                + " i naciśnij Enter.\nSkróty: [  wolniej,  ]  szybciej,  \\  normalna prędkość."));
+        speedBox.disableProperty().bind(loaded.not().or(preview.playbackSupportedProperty().not()).or(busy));
+        speedBox.valueProperty().addListener((o, a, v) -> {
+            if (v == null) return;
+            Double r = parseSpeed(v);
+            if (r == null) {
+                setStatus("Nieprawidłowa prędkość „" + v + "” – podaj liczbę od 0,1 do 8, np. 3 lub 2,5x.", true);
+                Platform.runLater(() -> speedBox.setValue(formatSpeed(speed)));
+                return;
+            }
+            applySpeed(r);
+            String norm = formatSpeed(r);
+            if (!norm.equals(v)) Platform.runLater(() -> speedBox.setValue(norm));
+        });
+        // po wybraniu/wpisaniu wartości oddaj klawiaturę skrótom aplikacji
+        speedBox.setOnAction(e -> Platform.runLater(() -> timeline.requestFocus()));
+
         // --- narzędzia
         Button setStart = tool("Początek", Icons.TRIM_START,
                 "Przytnij film od przodu w miejscu wskaźnika (klawisz I)");
@@ -243,7 +269,9 @@ public class FilmKrakerApp extends Application {
         reset.setOnAction(e -> {
             double d = model.getDuration();
             double p = model.getPlayhead();
+            List<Double> marks = List.copyOf(model.getMarkers()); // znaczniki to notatki – zostają
             model.reset(d);
+            model.getMarkers().setAll(marks);
             model.setPlayhead(p);
         });
         resultPreview.setGraphic(Icons.icon(Icons.EYE, 15));
@@ -264,7 +292,7 @@ public class FilmKrakerApp extends Application {
 
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox transport = new HBox(12, playButton, time, spacer, trimGroup, addCut, resultPreview, keyframesToggle, reset);
+        HBox transport = new HBox(12, playButton, time, speedBox, spacer, trimGroup, addCut, resultPreview, keyframesToggle, reset);
         transport.setAlignment(Pos.CENTER_LEFT);
 
         timeline.disableProperty().bind(busy);
@@ -287,7 +315,8 @@ public class FilmKrakerApp extends Application {
         HBox summary = new HBox(16, stats, cutChips);
         summary.setAlignment(Pos.CENTER_LEFT);
 
-        Label hints = new Label("Spacja  odtwórz/pauza   ·   ← →  ±0,1 s  (Shift ±1 s, Ctrl ±5 s)   ·   I / O  początek / koniec   ·   X  wytnij   ·   Delete  usuń zaznaczone wycięcie   ·   0–5  ocena   ·   Esc / Ctrl+W  zamknij film");
+        Label hints = new Label("Spacja  odtwórz/pauza   ·   Ctrl+Spacja  znacznik   ·   , / .  poprzedni / następny znacznik   ·   [ / ]  prędkość   ·   ← →  ±0,1 s  (Shift ±1 s, Ctrl ±5 s)\n"
+                + "I / O  początek / koniec   ·   X  wytnij   ·   Delete  usuń zaznaczone wycięcie   ·   0–5  ocena   ·   Esc / Ctrl+W  zamknij film");
         hints.getStyleClass().add("hints");
 
         VBox card = new VBox(12, transport, timeline, summary, hints);
@@ -882,7 +911,16 @@ public class FilmKrakerApp extends Application {
     // ------------------------------------------------------------------ klawiatura
 
     private void onKey(KeyEvent e) {
-        if (busy.get() || modeBox.isShowing()) return;
+        if (busy.get() || modeBox.isShowing() || speedBox.isShowing()) return;
+        // wpisywanie prędkości: klawisze trafiają do pola tekstowego, nie do skrótów
+        if (stage.getScene().getFocusOwner() instanceof javafx.scene.control.TextInputControl) {
+            if (e.getCode() == KeyCode.ESCAPE) {
+                speedBox.getEditor().setText(formatSpeed(speed));
+                timeline.requestFocus();
+                e.consume();
+            }
+            return;
+        }
         boolean esc = e.getCode() == KeyCode.ESCAPE && !e.isShortcutDown() && !e.isShiftDown() && !e.isAltDown();
         if (esc || e.getCode() == KeyCode.W && e.isShortcutDown()) {
             if (currentFile != null && !timeline.isDragging()) {
@@ -894,7 +932,19 @@ public class FilmKrakerApp extends Application {
         if (!loaded.get()) return;
         double step = e.isShiftDown() ? 1 : e.isShortcutDown() ? 5 : 0.1;
         switch (e.getCode()) {
-            case SPACE -> togglePlay();
+            case SPACE -> {
+                if (e.isShortcutDown()) addMarkerNow();
+                else togglePlay();
+            }
+            case COMMA, PERIOD -> {
+                Double m = model.neighbourMarker(model.getPlayhead(), e.getCode() == KeyCode.COMMA ? -1 : 1);
+                if (m == null) return;
+                if (preview.isPlaying()) preview.pause();
+                model.setPlayhead(m);
+                preview.showFrame(m);
+            }
+            case OPEN_BRACKET, CLOSE_BRACKET -> stepSpeed(e.getCode() == KeyCode.CLOSE_BRACKET ? 1 : -1);
+            case BACK_SLASH -> speedBox.setValue("1x");
             case LEFT, RIGHT -> {
                 if (preview.isPlaying()) preview.pause();
                 double t = model.getPlayhead() + (e.getCode() == KeyCode.LEFT ? -step : step);
@@ -919,6 +969,58 @@ public class FilmKrakerApp extends Application {
             default -> { return; }
         }
         e.consume();
+    }
+
+    // ------------------------------------------------------------------ prędkość i znaczniki
+
+    private static final double[] SPEED_STEPS = {0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8};
+
+    /** "2", "2x", "2,5", "1.5×" → liczba; null, jeśli nie da się odczytać lub poza zakresem. */
+    static Double parseSpeed(String text) {
+        String s = text.trim().toLowerCase(Locale.ROOT).replace(',', '.').replace("×", "").replace("x", "").trim();
+        if (s.isEmpty()) return null;
+        try {
+            double v = Double.parseDouble(s);
+            if (Double.isNaN(v) || v < PreviewPane.MIN_RATE - 1e-9 || v > PreviewPane.MAX_RATE + 1e-9) return null;
+            return v;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    static String formatSpeed(double v) {
+        String s = String.format(Locale.ROOT, "%.2f", v).replaceAll("0+$", "").replaceAll("\\.$", "");
+        return s + "x";
+    }
+
+    private void applySpeed(double r) {
+        speed = r;
+        preview.setRate(r);
+        if (loaded.get()) setStatus("Prędkość odtwarzania: " + formatSpeed(r).replace('.', ',') + ".", false);
+    }
+
+    /** Następna / poprzednia typowa prędkość (klawisze [ i ]). */
+    private void stepSpeed(int dir) {
+        if (speedBox.isDisabled()) return;
+        double next = speed;
+        if (dir > 0) {
+            for (double s : SPEED_STEPS) if (s > speed + 1e-6) { next = s; break; }
+        } else {
+            for (int i = SPEED_STEPS.length - 1; i >= 0; i--) if (SPEED_STEPS[i] < speed - 1e-6) { next = SPEED_STEPS[i]; break; }
+        }
+        speedBox.setValue(formatSpeed(next));
+    }
+
+    /** Ctrl+Spacja: znacznik dokładnie w chwili naciśnięcia (także w trakcie odtwarzania). */
+    private void addMarkerNow() {
+        double t = preview.currentTime(model.getPlayhead());
+        int n = model.addMarker(t);
+        if (n < 0) {
+            setStatus("W tym miejscu już jest znacznik (" + CutModel.fmt(t) + ").", false);
+        } else {
+            setStatus("Znacznik " + n + " w " + CutModel.fmt(t) + "   ·   , / .  skok do poprzedniego / następnego,"
+                    + " prawy przycisk na znaczniku – usuń. Uchwyty i wskaźnik przyklejają się do znaczników.", false);
+        }
     }
 
     // ------------------------------------------------------------------ zapis
